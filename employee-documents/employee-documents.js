@@ -9,6 +9,7 @@
 import {
   startDocumentsPage, todayUTC, has, parseISO, arDate, toArabicDigits,
   amountDigits, installment, jobTitle, department, parseAmount, arMonth,
+  isoOf,
 } from '../hr-documents/hr-documents.js?v=119'
 
 /* --- Salary advance with a guarantor (طلب سلفة بوجود ضامن) -------------- */
@@ -276,6 +277,96 @@ export function evaluationValues(emp, d, inputs = {}) {
   }
 }
 
+/* --- Shortage hours settlement (تسوية عجز ساعات العمل) ------------------ */
+
+/* The payroll period opens on the 21st, as in the attendance tracker
+   (PAYROLL_CYCLE_START_DAY): a period is named after the month it ends
+   in, so "October" runs from 21 September to 20 October. */
+const PAYROLL_START = 21
+
+/* Dated today unless the user sets it. The month is the last payroll
+   period that has ended unless the user picks another; the period
+   follows it. */
+export function shortageDates(emp, set = {}, today = todayUTC()) {
+  const ahead = today.getUTCDate() >= PAYROLL_START ? 0 : -1
+  const month = has(set, 'month') ? set.month
+    : new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + ahead, 1))
+  return {
+    today: has(set, 'today') ? set.today : today,
+    month,
+    from: month ? new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, PAYROLL_START)) : null,
+    to: month ? new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), PAYROLL_START - 1)) : null,
+  }
+}
+
+/* Hours between two 'HH:MM[:SS]' clock readings, past midnight too --
+   the database's worked_hours(). */
+function clockHours(a, b) {
+  if (!a || !b) return 0
+  const min = (t) => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0) }
+  const span = min(b) >= min(a) ? min(b) - min(a) : min(b) - min(a) + 1440
+  return span / 60
+}
+
+/* The employee's attendance in the period and the hours a working day
+   owes (Settings in the tracker), as the Hours report reads them:
+   required = working days x hours per day, worked = clock in to out. */
+async function loadShortage(supabase, emp, d) {
+  const [rec, cfg] = await Promise.all([
+    supabase
+      .from('attendance_records')
+      .select('work_date, clock_in, clock_out, attendance_types!inner(is_working_day)')
+      .eq('employee_id', emp.id)
+      .gte('work_date', isoOf(d.from))
+      .lte('work_date', isoOf(d.to)),
+    supabase.from('app_settings').select('value').eq('key', 'required_hours_per_day').maybeSingle(),
+  ])
+  if (rec.error) throw rec.error
+  const perDay = Number(cfg.data?.value ?? 8) || 8
+  const rows = rec.data || []
+  const days = rows.filter((r) => r.attendance_types.is_working_day).length
+  const worked = rows.reduce((a, r) => a + clockHours(r.clock_in, r.clock_out), 0)
+  return { recorded: rows.length, days, required: days * perDay, worked }
+}
+
+/* Hours as hours and minutes, in Arabic digits: ١٢ ساعة و٣٠ دقيقة. */
+export function arHours(h) {
+  const total = Math.round((Number(h) || 0) * 60)
+  const hh = Math.floor(total / 60)
+  const mm = total % 60
+  const hours = `${toArabicDigits(hh)} ساعة`
+  return mm ? `${hours} و${toArabicDigits(mm)} دقيقة` : hours
+}
+
+export function shortageValues(emp, d, inputs = {}, ctx = {}) {
+  const v = {
+    1: arDate(d.today),
+    2: arDate(d.from),
+    3: arDate(d.to),
+    8: emp?.arabic_name || '',
+    9: jobTitle(emp),
+    10: department(emp),
+    11: inputs.manager || '',
+  }
+  const f = ctx.fetched
+  if (!f || !f.recorded || f.required - f.worked <= 0) return v
+  v[4] = toArabicDigits(f.days)
+  v[5] = arHours(f.required)
+  v[6] = arHours(f.worked)
+  v[7] = arHours(f.required - f.worked)
+  return v
+}
+
+export function shortageCheck(emp, d, inputs = {}, ctx = {}) {
+  if (!emp || !d.month) return ''
+  if (ctx.fetchError) return `تعذر تحميل سجل الحضور: ${ctx.fetchError}`
+  if (!ctx.fetched) return 'جارٍ تحميل ساعات العمل من سجل الحضور…'
+  const f = ctx.fetched
+  if (!f.recorded) return 'لا يوجد حضور مسجل لهذا الموظف في سجل الحضور خلال هذا الشهر.'
+  if (f.required - f.worked <= 0) return 'لا يوجد عجز في ساعات العمل لهذا الموظف خلال هذا الشهر.'
+  return ''
+}
+
 const DOCUMENTS = [
   {
     id: 'salary-advance',
@@ -528,6 +619,44 @@ const DOCUMENTS = [
       ['to', 'فترة التقييم حتى', [7]],
     ],
     inputs: [['manager', 'المدير المباشر', 'person', [8]]],
+  },
+  {
+    id: 'shortage-hours',
+    title: 'طلب تسوية عجز ساعات العمل',
+    subtitle: 'Shortage hours settlement',
+    template: 'templates/shortage-hours.docx?v=1',
+    // The company letterhead: logo and title in the header, address in the
+    // footer printed as it is, as on the performance evaluation.
+    keepFooter: true,
+    fields: {
+      1: 'تاريخ الطلب', 2: 'بداية الفترة', 3: 'نهاية الفترة', 4: 'عدد أيام العمل الفعلية',
+      5: 'عدد ساعات العمل المطلوبة', 6: 'عدد ساعات العمل الفعلية', 7: 'عجز الساعات',
+      8: 'الاسم بالعربية', 9: 'الوظيفة', 10: 'الإدارة', 11: 'مدير الإدارة',
+    },
+    // From the attendance records for the month picked.
+    fetchedFields: [4, 5, 6, 7],
+    fetch: {
+      key: (emp, d) => (emp && d.from && d.to ? `${emp.id}|${isoOf(d.from)}|${isoOf(d.to)}` : ''),
+      load: loadShortage,
+    },
+    check: shortageCheck,
+    dates: shortageDates,
+    values: shortageValues,
+    info: [
+      [9, 'الوظيفة'],
+      [10, 'الإدارة'],
+      [2, 'بداية الفترة'],
+      [3, 'نهاية الفترة'],
+      [4, 'أيام العمل الفعلية'],
+      [5, 'الساعات المطلوبة'],
+      [6, 'الساعات الفعلية'],
+      [7, 'عجز الساعات'],
+    ],
+    dateFields: [
+      ['today', 'تاريخ الطلب', [1]],
+      ['month', 'الشهر (فترة الرواتب من ٢١ إلى ٢٠)', [2, 3, 4, 5, 6, 7], { month: true }],
+    ],
+    inputs: [['manager', 'مدير الإدارة', 'person', [11]]],
   },
 ]
 
