@@ -1714,7 +1714,9 @@ function renderForm(employee) {
     ? `Edit ${employee.name || employee.arabic_name || 'employee'}`
     : 'New employee'
   $('editor').hidden = false
-  $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Picking an employee leaves the page where it is (no jump down to the
+  // editor). Only "New employee" still brings the empty form into view.
+  if (!employee.id) $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 /* ------------------------------------------------------------------ */
