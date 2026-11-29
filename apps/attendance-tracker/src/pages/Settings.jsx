@@ -437,8 +437,6 @@ export default function Settings() {
         </form>
       </Card>
 
-      <LockedPeriods readOnly={readOnly} />
-
       <Card>
         <CardHeader
           title="Attendance types"
@@ -691,6 +689,10 @@ export default function Settings() {
       </Card>
       </TabPanel>
 
+      <TabPanel id="locked" tab={tab}>
+      <LockedPeriods readOnly={readOnly} />
+      </TabPanel>
+
       <TabPanel id="employees" tab={tab}>
       <DepartmentsCard lookups={lookups} readOnly={readOnly} />
 
@@ -881,7 +883,8 @@ function TypeEditRow({ value, onChange, onCancel, onSave }) {
    Every tab stays mounted and only the open one shows, so an edit not
    yet saved survives a look at another tab. */
 const TABS = [
-  { id: 'attendance', label: 'Attendance Tracker', hint: 'Payroll constants, locked periods, attendance types and employee statuses' },
+  { id: 'attendance', label: 'Attendance Tracker', hint: 'Payroll constants, attendance types and employee statuses' },
+  { id: 'locked', label: 'Locked Periods', hint: 'Closed payroll periods: lock and unlock date ranges' },
   { id: 'employees', label: 'Employees Database', hint: 'Departments and sectors, sites, bus routes and levels' },
   { id: 'salary', label: 'Salary Calculator', hint: 'Salary taxes, S.I. wage limits and shares' },
   { id: 'documents', label: 'Documents', hint: 'Form Designer, company details and financial grants' },
