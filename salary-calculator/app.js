@@ -103,7 +103,6 @@ function wireThousandsSeparators() {
         "allowances",
     "incentive",
     "bonus",
-    "salaryAdjustment",
     "medicalInsurance",
     "advanceLoan",
     "insurableBase"
@@ -114,7 +113,9 @@ function wireThousandsSeparators() {
     "overtimeHours",
     "deductionHours",
     "deductionDays",
-    "penaltiesDays"
+    "penaltiesDays",
+    "adjustmentDays",
+    "adjustmentHours"
   ];
 
   [...amountFields, ...otherFields].forEach((id) => {
@@ -215,198 +216,162 @@ function showErrors(errs) {
 
 function clearResults() {
   [
-    "grossBeforeDeductions","grossMonthly","siMonthly","taxableMonthly","taxesAndFundsMonthly","advanceMonthly","netMonthly",
-    "grossAnnual","grossAfterMedicalAnnual","insurableUsed","siAnnual","taxableAnnual","taxesAndFundsAnnual",
-    "hourlyRate","overtimeValue","hourDeductionValue","dayDeductionValue","penaltiesValue",
-    "companySiMonthly", "totalCostExcludingTransportation"
+    "totalAdditions","totalAdjustments","payrollDeductions","grossMonthly","siMonthly","taxableMonthly",
+    "taxesMonthly","fundsMonthly","netMonthly","otherDeductions","paidMonthly",
+    "hourlyRate","dayRate","overtimeValue","companySiMonthly","taxableAnnual","taxesAnnual",
+    "totalCostExcludingTransportation"
   ].forEach((id) => {
     const el = $(id);
     if (el) el.textContent = "—";
   });
 }
 
+/**
+ * The whole month in one place, used by the calculator and by the
+ * "basic salary from target net" solver, so the two can never disagree.
+ *
+ *   day value          = Basic / 30   (hourly = Basic / 240, x 8)
+ *   Total additions    = Allowances + Incentive + Bonus + Overtime hrs x hourly x 1.5
+ *   Total adjustments  = (Adjusted days + Adjusted hours / 8) x day value
+ *   Payroll deductions = Deducted days x day value
+ *   Gross              = Basic + Total additions + Total adjustments - Payroll deductions
+ *   Taxable            = Gross - Employee S.I. share
+ *   Taxes              = tax table on (Taxable x 12 - 20,000), / 12
+ *   Other funds        = Gross x 0.05%   (martyrs' fund)
+ *   Net                = Gross - Employee S.I. - Company S.I. - Taxes - Other funds
+ *   Other deductions   = (Penalty days + Late hours / 8) x day value
+ *   Paid               = Net - Other deductions - Salary advance - Medical insurance
+ */
+function computeMonth(p) {
+  const hourlyRate = p.basic / 240.0;
+  const dayRate = hourlyRate * HOURS_PER_DAY;
+
+  const overtimeValue = p.overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
+  const totalAdditions = p.allowances + p.incentive + p.bonus + overtimeValue;
+  const adjustmentDaysTotal = p.adjustmentDays + p.adjustmentHours / HOURS_PER_DAY;
+  const totalAdjustments = adjustmentDaysTotal * dayRate;
+  const payrollDeductions = p.deductionDays * dayRate;
+
+  const gross = p.basic + totalAdditions + totalAdjustments - payrollDeductions;
+
+  const siEmployee = p.insurableBase * (DEFAULT_EMPLOYEE_SI_RATE_PCT / 100.0);
+  const siCompany = p.insurableBase * (DEFAULT_COMPANY_SI_RATE_PCT / 100.0);
+
+  const taxable = gross - siEmployee;
+  const taxableAnnual = Math.max(0, taxable * 12 - DEFAULT_PERSONAL_EXEMPTION_ANNUAL);
+  const taxAnnualRaw = calcAnnualTaxEG(taxableAnnual);
+  const taxesAnnual = Number.isFinite(taxAnnualRaw) ? taxAnnualRaw : 0;
+  const taxes = taxesAnnual / 12;
+  const funds = Math.max(0, gross) * 0.0005;
+
+  const net = gross - siEmployee - siCompany - taxes - funds;
+
+  const otherDeductionDays = p.penaltiesDays + p.lateHours / HOURS_PER_DAY;
+  const otherDeductions = otherDeductionDays * dayRate;
+  const paid = net - otherDeductions - p.advanceLoan - p.medicalInsurance;
+
+  return {
+    hourlyRate, dayRate, overtimeValue, totalAdditions, adjustmentDaysTotal, totalAdjustments,
+    payrollDeductions, gross, siEmployee, siCompany, taxable, taxableAnnual, taxesAnnual, taxes,
+    funds, net, otherDeductionDays, otherDeductions, paid,
+  };
+}
 
 function calculate() {
   const errs = [];
+  const v = (id) => parseNumber($(id).value);
 
-  const basicGross = parseNumber($("basicGross").value);
-  const allowances = parseNumber($("allowances").value);
-  const incentive = parseNumber($("incentive").value);
-  const bonus = parseNumber($("bonus").value);
-  const salaryAdjustment = parseNumber($("salaryAdjustment").value);
+  const p = {
+    basic: v("basicGross"),
+    insurableBase: v("insurableBase"),
+    allowances: v("allowances"),
+    incentive: v("incentive"),
+    bonus: v("bonus"),
+    overtimeHours: v("overtimeHours"),
+    deductionDays: v("deductionDays"),
+    lateHours: v("deductionHours"),
+    penaltiesDays: v("penaltiesDays"),
+    adjustmentDays: v("adjustmentDays"),
+    adjustmentHours: v("adjustmentHours"),
+    medicalInsurance: v("medicalInsurance"),
+    advanceLoan: v("advanceLoan"),
+  };
 
-  const overtimeHours = parseNumber($("overtimeHours").value);
-  const deductionHours = parseNumber($("deductionHours").value);
-  const deductionDays = parseNumber($("deductionDays").value);
-  const penaltiesDays = parseNumber($("penaltiesDays").value);
-
-  const medicalInsurance = parseNumber($("medicalInsurance").value);
-  const advanceLoan = parseNumber($("advanceLoan").value);
-
-  const insurableBase = parseNumber($("insurableBase").value);
-
-  validateNonNegative("Basic gross salary", basicGross, errs);
-  validateMin("Basic gross salary", basicGross, 5500, errs);
-  validateNonNegative("Allowances", allowances, errs);
-  validateNonNegative("Incentive", incentive, errs);
-  validateNonNegative("Bonus", bonus, errs);
-  if (!Number.isFinite(salaryAdjustment)) errs.push("Salary adjustment is not a valid number.");
-
-  validateNonNegative("Overtime hours", overtimeHours, errs);
-  if (!Number.isFinite(deductionHours)) errs.push("Deduction hours is not a valid number.");
-  validateNonNegative("Deduction days", deductionDays, errs);
-  validateNonNegative("Penalties days", penaltiesDays, errs);
-
-  validateNonNegative("Medical insurance", medicalInsurance, errs);
-  validateNonNegative("Advance salary loan", advanceLoan, errs);
-
-  validateNonNegative("S.I. Basic wage", insurableBase, errs);
+  validateNonNegative("Basic salary", p.basic, errs);
+  validateMin("Basic salary", p.basic, 5500, errs);
+  validateNonNegative("S.I. Basic wage", p.insurableBase, errs);
   // Insurable base must be strictly within the allowed band; do NOT auto-clamp.
-  validateRangeInclusive("S.I. Basic wage", insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
-  const siRatePct = DEFAULT_EMPLOYEE_SI_RATE_PCT;
-  const companySiRatePct = DEFAULT_COMPANY_SI_RATE_PCT;
-  const personalExemption = DEFAULT_PERSONAL_EXEMPTION_ANNUAL;
-
+  validateRangeInclusive("S.I. Basic wage", p.insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
+  validateNonNegative("Allowances", p.allowances, errs);
+  validateNonNegative("Incentive", p.incentive, errs);
+  validateNonNegative("Bonus", p.bonus, errs);
+  validateNonNegative("Overtime hours", p.overtimeHours, errs);
+  validateNonNegative("Deducted days", p.deductionDays, errs);
+  validateNonNegative("Late hours", p.lateHours, errs);
+  validateNonNegative("Penalty days", p.penaltiesDays, errs);
+  // Adjustments can go either way: negative takes money back.
+  if (!Number.isFinite(p.adjustmentDays)) errs.push("Adjusted days is not a valid number.");
+  if (!Number.isFinite(p.adjustmentHours)) errs.push("Adjusted hours is not a valid number.");
+  validateNonNegative("Medical insurance", p.medicalInsurance, errs);
+  validateNonNegative("Salary advance", p.advanceLoan, errs);
 
   if (errs.length) {
     clearResults();
     showErrors(errs);
-
-    // Focus the most relevant field
-    if (!Number.isFinite(basicGross) || basicGross < 5500) {
+    if (!Number.isFinite(p.basic) || p.basic < 5500) {
       try { $("basicGross").focus(); } catch (_) {}
-    } else if (!Number.isFinite(insurableBase) || insurableBase < INSURABLE_BASE_MIN || insurableBase > INSURABLE_BASE_MAX) {
+    } else if (!Number.isFinite(p.insurableBase) || p.insurableBase < INSURABLE_BASE_MIN || p.insurableBase > INSURABLE_BASE_MAX) {
       try { $("insurableBase").focus(); } catch (_) {}
     }
     return;
   }
 
-  const hourlyRate = basicGross / 240.0;
-  const overtimeValueMonthly = overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
-  const hourDeductionValueMonthly = deductionHours * hourlyRate;
-  const dayDeductionValueMonthly = deductionDays * HOURS_PER_DAY * hourlyRate;
-  const penaltiesValueMonthly = penaltiesDays * HOURS_PER_DAY * hourlyRate;
+  const r = computeMonth(p);
 
-  // Gross before deductions includes salary adjustment and all earnings.
-  // Requirement: exclude deductions (hour deductions, medical, SI, tax, etc.).
-  const grossBeforeDeductionsMonthly = basicGross + allowances + incentive + bonus + salaryAdjustment + overtimeValueMonthly;
-
-  // Gross before medical (gross earnings)
-  const grossMonthly = grossBeforeDeductionsMonthly - hourDeductionValueMonthly - dayDeductionValueMonthly - penaltiesValueMonthly;
-
-  // Deduct medical BEFORE tax & martyrs base
-  const grossAfterMedicalMonthly = grossMonthly - medicalInsurance;
-
-  if (grossAfterMedicalMonthly < 0) {
+  if (r.gross < 0) {
     clearResults();
-    showErrors(["Gross after deductions became negative. Please review deductions, penalties and medical insurance."]);
-    try { $('medicalInsurance').focus(); } catch (_) {}
+    showErrors(["Gross salary became negative. Please review deducted days and adjustments."]);
+    try { $("deductionDays").focus(); } catch (_) {}
     return;
   }
 
-    const insurableUsed = insurableBase;
-  const siRate = siRatePct / 100.0;
-  const siMonthly = insurableUsed * siRate;
-
-  const companySiRate = companySiRatePct / 100.0;
-  const companySiMonthly = insurableUsed * companySiRate;
-
-  // Taxable salary: gross after deductions minus employee SI share
-  const taxableMonthly = grossAfterMedicalMonthly - siMonthly;
-
-  // Martyrs deduction based on gross AFTER medical
-  const martyrsMonthly = grossAfterMedicalMonthly * 0.0005;
-
-  const grossAnnual = grossMonthly * 12;
-  const grossAfterMedicalAnnual = grossAfterMedicalMonthly * 12;
-
-  const siAnnual = siMonthly * 12;
-  const companySiAnnual = companySiMonthly * 12;
-
-  const medicalAnnual = medicalInsurance * 12;
-  const martyrsAnnual = martyrsMonthly * 12;
-  const advanceAnnual = advanceLoan * 12;
-
-  // Taxable income: Gross after deductions (annual) minus employee SI (annual) minus personal exemption.
-  // Requirement: taxable salary = Gross after deductions (annual) - Employee SI (annual) - 20,000.
-  const taxableAnnual = Math.max(0, (grossAfterMedicalAnnual - siAnnual - personalExemption));
-  const taxAnnualRaw = calcAnnualTaxEG(taxableAnnual);
-  const taxAnnual = Number.isFinite(taxAnnualRaw) ? taxAnnualRaw : 0;
-  const taxMonthly = taxAnnual / 12;
-
-  // Employer total cost excluding transportation (monthly):
-  // Displayed gross after deductions + company SI contribution.
-  // Gross includes hour/day deductions, penalties and medical insurance.
-  // Note: Taxes are excluded per requirement.
-  const totalCostExcludingTransportationMonthly = grossAfterMedicalMonthly + companySiMonthly;
-
-  // Net pay is calculated AFTER tax and martyrs; advance loan is a final net-pay deduction.
-  const netBeforeLoan = grossMonthly - medicalInsurance - siMonthly - taxMonthly - martyrsMonthly;
-  const netMonthly = netBeforeLoan - advanceLoan;
-
   showErrors([]);
 
-  // Show gross AFTER deductions in the KPI area
-  setText("grossBeforeDeductions", fmtEGP(grossBeforeDeductionsMonthly));
-  setText("grossMonthly", fmtEGP(grossAfterMedicalMonthly));
-setText("siMonthly", fmtEGP(siMonthly));
-setText("taxableMonthly", fmtEGP(taxableMonthly));
-setText("taxesAndFundsMonthly", fmtEGP(taxMonthly + martyrsMonthly));
-setText("advanceMonthly", fmtEGP(advanceLoan));
-setText("netMonthly", fmtEGP(netMonthly));
+  setText("totalAdditions", fmtEGP(r.totalAdditions));
+  setText("totalAdjustments", fmtEGP(r.totalAdjustments));
+  setText("payrollDeductions", fmtEGP(r.payrollDeductions));
+  setText("grossMonthly", fmtEGP(r.gross));
+  setText("siMonthly", fmtEGP(r.siEmployee));
+  setText("taxableMonthly", fmtEGP(r.taxable));
+  setText("taxesMonthly", fmtEGP(r.taxes));
+  setText("fundsMonthly", fmtEGP(r.funds));
+  setText("netMonthly", fmtEGP(r.net));
+  setText("otherDeductions", fmtEGP(r.otherDeductions));
+  setText("paidMonthly", fmtEGP(r.paid));
 
-setText("grossAnnual", fmtEGP(grossAnnual));
-setText("grossAfterMedicalAnnual", fmtEGP(grossAfterMedicalAnnual));
-
-setText("insurableUsed", fmtEGP(insurableUsed));
-
-setText("siAnnual", fmtEGP(siAnnual));
-
-setText("taxableAnnual", fmtEGP(taxableAnnual));
-setText("taxesAndFundsAnnual", fmtEGP(taxAnnual + martyrsAnnual));
-
-setText("hourlyRate", fmtEGP(hourlyRate));
-setText("overtimeValue", fmtEGP(overtimeValueMonthly));
-setText("hourDeductionValue", fmtEGP(hourDeductionValueMonthly));
-setText("dayDeductionValue", fmtEGP(dayDeductionValueMonthly));
-setText("penaltiesValue", fmtEGP(penaltiesValueMonthly));
-
-setText("companySiMonthly", fmtEGP(companySiMonthly));
-setText("totalCostExcludingTransportation", fmtEGP(totalCostExcludingTransportationMonthly));
+  setText("hourlyRate", fmtEGP(r.hourlyRate));
+  setText("dayRate", fmtEGP(r.dayRate));
+  setText("overtimeValue", fmtEGP(r.overtimeValue));
+  setText("companySiMonthly", fmtEGP(r.siCompany));
+  setText("taxableAnnual", fmtEGP(r.taxableAnnual));
+  setText("taxesAnnual", fmtEGP(r.taxesAnnual));
+  // Employer cost: gross plus the company S.I. share.
+  setText("totalCostExcludingTransportation", fmtEGP(r.gross + r.siCompany));
 }
 
 
 function computeNetMonthlyForBasicGross(basicGross, p) {
-  const hourlyRate = basicGross / 240.0;
-  const overtimeValueMonthly = p.overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
-  const hourDeductionValueMonthly = p.deductionHours * hourlyRate;
-
-  const grossMonthly = basicGross + p.allowances + p.incentive + p.bonus + overtimeValueMonthly - hourDeductionValueMonthly;
-  const grossAfterMedicalMonthly = grossMonthly - p.medicalInsurance;
-
-  if (grossAfterMedicalMonthly < 0) {
-    return { ok: false, reason: "Gross after deductions became negative. Please review deductions, penalties and medical insurance." };
-  }
-
-  const insurableUsed = p.insurableBase;
-  const siMonthly = insurableUsed * (DEFAULT_EMPLOYEE_SI_RATE_PCT / 100.0);
-
-  const martyrsMonthly = grossAfterMedicalMonthly * 0.0005;
-
-  const grossAnnual = grossMonthly * 12;
-  const grossAfterMedicalAnnual = grossAfterMedicalMonthly * 12;
-  const siAnnual = siMonthly * 12;
-
-  // Taxable income follows the same rule as the forward calculator.
-  const taxableAnnual = Math.max(0, (grossAfterMedicalAnnual - siAnnual - DEFAULT_PERSONAL_EXEMPTION_ANNUAL));
-  const taxAnnualRaw = calcAnnualTaxEG(taxableAnnual);
-  const taxAnnual = Number.isFinite(taxAnnualRaw) ? taxAnnualRaw : 0;
-  const taxMonthly = taxAnnual / 12;
-
-  const netBeforeLoan = grossMonthly - p.medicalInsurance - siMonthly - taxMonthly - martyrsMonthly;
-  const netMonthly = netBeforeLoan - p.advanceLoan;
-
-  return { ok: true, netMonthly, taxMonthly, martyrsMonthly, siMonthly, grossMonthly, grossAfterMedicalMonthly };
+  const r = computeMonth({
+    basic: basicGross,
+    insurableBase: p.insurableBase,
+    allowances: p.allowances,
+    incentive: 0, bonus: 0, overtimeHours: 0,
+    deductionDays: 0, lateHours: 0, penaltiesDays: 0,
+    adjustmentDays: 0, adjustmentHours: 0,
+    medicalInsurance: 0, advanceLoan: 0,
+  });
+  if (r.gross < 0) return { ok: false, reason: "Gross salary became negative." };
+  return { ok: true, netMonthly: r.paid, taxMonthly: r.taxes, martyrsMonthly: r.funds };
 }
 
 function showErrorsIn(containerId, messages) {
@@ -546,7 +511,8 @@ function resetForm() {
   $("basicGross").value = "";  $("allowances").value = "";
   $("incentive").value = "";
   $("bonus").value = "";
-  $("salaryAdjustment").value = "";
+  $("adjustmentDays").value = "";
+  $("adjustmentHours").value = "";
 
   $("overtimeHours").value = "";
   $("deductionHours").value = "";
@@ -683,8 +649,9 @@ function initCalculatorBindings() {
 
   // Enter-to-calc handlers (includes all inputs)
   [
-    "basicGross","allowances","incentive","bonus","salaryAdjustment",
-    "overtimeHours","deductionHours","deductionDays","penaltiesDays",
+    "basicGross","allowances","incentive","bonus",
+    "overtimeHours","deductionDays","deductionHours","penaltiesDays",
+    "adjustmentDays","adjustmentHours",
     "medicalInsurance","advanceLoan",
     "insurableBase",
     "solveTargetNet","solveInsurableBase","solveAllowances"

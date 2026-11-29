@@ -96,44 +96,64 @@ export default function MonthlyReport() {
   }, [load])
 
   const currency = lookups.currency
+  const hpd = Number(lookups.requiredHoursPerDay) || 8
+
+  /* The four payroll variables, worked out from figures the report
+     already returns:
+       Total additions (EGP)     = allowances + incentive + bonus
+       Payroll deductions (days) = absence days + deducted leaves
+       Other deductions (days)   = absence penalties + other penalties
+                                   + late hours beyond the grace / hpd
+       Total adjustments (days)  = adjusted days + adjusted hours / hpd
+     Overtime stays in hours beside them. */
+  const payrollRows = useMemo(
+    () =>
+      rows.map((r) => ({
+        ...r,
+        total_additions:
+          Number(r.total_allowances || 0) + Number(r.incentive || 0) + Number(r.bonus || 0),
+        payroll_deductions: Number(r.deducted_days || 0),
+        other_deductions:
+          Number(r.absence_penalties_only || 0) +
+          Number(r.other_penalties || 0) +
+          Number(r.late_deducted_hours || 0) / hpd,
+        total_adjustments_days: Number(r.adjusted_total_hours || 0) / hpd,
+      })),
+    [rows, hpd],
+  )
 
   const totals = useMemo(() => {
-    const sum = (key) => rows.reduce((acc, r) => acc + Number(r[key] || 0), 0)
+    const sum = (key) => payrollRows.reduce((acc, r) => acc + Number(r[key] || 0), 0)
     return {
-      employees: rows.length,
-      total_allowances: sum('total_allowances'),
-      incentive: sum('incentive'),
-      bonus: sum('bonus'),
-      adjustments: sum('adjustments'),
+      employees: payrollRows.length,
+      total_additions: sum('total_additions'),
       overtime: sum('overtime'),
-      total_deductions: sum('total_deductions'),
+      payroll_deductions: sum('payroll_deductions'),
+      other_deductions: sum('other_deductions'),
+      total_adjustments_days: sum('total_adjustments_days'),
+      adjustments: sum('adjustments'),
       salary_advance: sum('salary_advance'),
       records: sum('records'),
     }
-  }, [rows])
+  }, [payrollRows])
 
-  /* The three day figures behind Total Deductions, shown on the main
-     view beside it. Deducted days + absence penalties is what the total
-     charges at hours-per-day; other penalties arrive through Deducted
-     Hours. Defined once so the header, the cells and the export cannot
-     disagree about order. */
-  const deductionColumns = useMemo(
+  /* The payroll variables on the main view, defined once so the header,
+     the cells and the export cannot disagree about order. */
+  const payrollColumns = useMemo(
     () => [
-      // Absence days + deducted leaves: days not worked and not paid.
-      { header: 'Deducted days', key: 'deducted_days', numFmt: '#,##0.00', digits: 2 },
-      // The absence scale beyond the absent day itself -- a first
-      // absence of the year is 1.25 days, of which 1 is above and 0.25
-      // is the penalty here.
-      { header: 'Absence penalties (days)', key: 'absence_penalties_only', numFmt: '#,##0.00', digits: 2 },
-      // Penalties entered on the Adjustments page.
-      { header: 'Other penalties (days)', key: 'other_penalties', numFmt: '#,##0.00', digits: 2 },
-      // Adjusted days at hours-per-day plus adjusted hours, from the
-      // Adjustments page. These REDUCE Total Deductions.
-      { header: 'Adjusted (hrs)', key: 'adjusted_total_hours', numFmt: '#,##0.00', digits: 2 },
-      // Late hours for the period beyond the grace: max(0, late - grace).
-      { header: 'Late deducted (hrs)', key: 'late_deducted_hours', numFmt: '#,##0.00', digits: 2 },
+      { header: `Total Additions (${currency})`, key: 'total_additions', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.total_allowances)} allowances + ${num(r.incentive)} incentive + ${num(r.bonus)} bonus` },
+      { header: 'Overtime (hrs)', key: 'overtime', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Payroll Deductions (days)', key: 'payroll_deductions', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.absence_days, 0)} absence day(s) + ${num(r.deducted_leaves, 0)} deducted leave(s)` },
+      { header: 'Other Deductions (days)', key: 'other_deductions', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.absence_penalties_only)} absence penalty + ${num(r.other_penalties)} other penalty day(s) + ${num(r.late_deducted_hours)} h late ÷ ${hpd}` },
+      { header: 'Total Adjustments (days)', key: 'total_adjustments_days', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.adjusted_days)} adjusted day(s) + ${num(r.adjusted_hours)} adjusted hour(s) ÷ ${hpd}` },
+      { header: `Salary adj. (${currency})`, key: 'adjustments', numFmt: '#,##0.00', digits: 2 },
+      { header: `Salary Advance (${currency})`, key: 'salary_advance', numFmt: '#,##0.00', digits: 2 },
     ],
-    [],
+    [currency, hpd],
   )
 
   /* Defined once and used twice: the header reads from here, and so
@@ -148,6 +168,13 @@ export default function MonthlyReport() {
      and money are not. */
   const detailColumns = useMemo(
     () => [
+      { header: `Total Allowances (${currency})`, key: 'total_allowances', numFmt: '#,##0.00', digits: 2 },
+      { header: `Incentive (${currency})`, key: 'incentive', numFmt: '#,##0.00', digits: 2 },
+      { header: `Bonus (${currency})`, key: 'bonus', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Absence penalties (days)', key: 'absence_penalties_only', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Other penalties (days)', key: 'other_penalties', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Late deducted (hrs)', key: 'late_deducted_hours', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Total Deductions (hrs)', key: 'total_deductions', numFmt: '#,##0.00', digits: 2 },
       { header: 'Late hours', key: 'late_hours', numFmt: '#,##0.00', digits: 2 },
       // Days actually worked, which is not the Records column beside it:
       // that counts every row saved, weekends and leave included, to show
@@ -182,17 +209,10 @@ export default function MonthlyReport() {
       // How many days this row was built from. A low count beside full
       // allowances is a recording gap, not a payroll figure.
       { header: 'Records', key: 'records', numFmt: '0' },
-      { header: `Total Allowances (${currency})`, key: 'total_allowances', numFmt: '#,##0.00' },
-      { header: `Incentive (${currency})`, key: 'incentive', numFmt: '#,##0.00' },
-      { header: `Bonus (${currency})`, key: 'bonus', numFmt: '#,##0.00' },
-      { header: `Adjustments (${currency})`, key: 'adjustments', numFmt: '#,##0.00' },
-      { header: 'Overtime (hrs)', key: 'overtime', numFmt: '#,##0.00' },
-      ...deductionColumns,
-      { header: 'Total Deductions (hrs)', key: 'total_deductions', numFmt: '#,##0.00' },
-      { header: `Salary Advance (${currency})`, key: 'salary_advance', numFmt: '#,##0.00' },
+      ...payrollColumns,
       ...(detailed ? detailColumns : []),
     ],
-    [currency, detailed, detailColumns, deductionColumns],
+    [detailed, detailColumns, payrollColumns],
   )
 
   async function handleExport() {
@@ -220,18 +240,11 @@ export default function MonthlyReport() {
           code: Number(r.code),
           si_no: digitsOrText(r.si_no),
           records: Number(r.records),
-          total_allowances: Number(r.total_allowances),
-          incentive: Number(r.incentive),
-          bonus: Number(r.bonus),
-          adjustments: Number(r.adjustments),
-          overtime: Number(r.overtime),
-          total_deductions: Number(r.total_deductions),
-          salary_advance: Number(r.salary_advance),
           // PostgREST hands numeric back as a string. The sheet needs
           // numbers or every one of these lands as text Excel will not
           // add up.
           ...Object.fromEntries(
-            [...deductionColumns, ...detailColumns].map((c) => [c.key, Number(r[c.key] ?? 0)]),
+            [...payrollColumns, ...detailColumns].map((c) => [c.key, Number(r[c.key] ?? 0)]),
           ),
         })),
       },
@@ -249,7 +262,7 @@ export default function MonthlyReport() {
      the count beside each name says how many rows it would leave. */
   const departmentOptions = useMemo(() => {
     const counts = new Map()
-    for (const r of rows) {
+    for (const r of payrollRows) {
       const name = r.department ?? ''
       counts.set(name, (counts.get(name) ?? 0) + 1)
     }
@@ -262,16 +275,16 @@ export default function MonthlyReport() {
         label: name || '— no department —',
         count,
       }))
-  }, [rows])
+  }, [payrollRows])
 
   /* One list, used by the table, the Excel export and the empty state.
      If the export read `rows` instead, the sheet would quietly hold
      people the screen was filtering out -- and a payroll sheet that
      does not match what was checked is worse than no filter at all. */
   const visibleRows = useMemo(() => {
-    if (departments.size === 0) return rows
-    return rows.filter((r) => departments.has(r.department ?? ''))
-  }, [rows, departments])
+    if (departments.size === 0) return payrollRows
+    return payrollRows.filter((r) => departments.has(r.department ?? ''))
+  }, [payrollRows, departments])
 
   /* A department can vanish between periods. Ticked names that are no
      longer on offer would filter everything away with nothing on screen
@@ -345,18 +358,17 @@ export default function MonthlyReport() {
         className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         {[
           ['employees', 'Employees', `${num(totals.records, 0)} records in range`],
-          ['total_allowances', 'Total allowances', currency],
-          ['incentive', 'Total incentive', currency],
-          ['bonus', 'Total bonus', currency],
-          ['adjustments', 'Total adjustments', currency],
-          ['overtime', 'Total overtime', 'hours'],
-          ['total_deductions', 'Total deductions', 'hours'],
+          ['total_additions', 'Total additions', currency],
+          ['overtime', 'Overtime', 'hours'],
+          ['payroll_deductions', 'Payroll deductions', 'days'],
+          ['other_deductions', 'Other deductions', 'days'],
+          ['total_adjustments_days', 'Total adjustments', 'days'],
           ['salary_advance', 'Salary advances', currency],
         ].map(([key, label, unit]) => (
           <div key={key} className="min-w-0 rounded-lg border border-line bg-panel px-2 py-2 shadow-sm">
             <p className="text-[10px] font-medium leading-tight text-ink-3">{label}</p>
             <p className={`tabular mt-1 break-words text-sm font-semibold leading-snug ${
-              key === 'total_deductions' && totals[key] > 0 ? 'text-on-danger' : 'text-ink'
+              (key === 'payroll_deductions' || key === 'other_deductions') && totals[key] > 0 ? 'text-on-danger' : 'text-ink'
             }`}>
               {loading || error ? '—' : num(totals[key], key === 'employees' ? 0 : 2)}
             </p>
@@ -428,53 +440,22 @@ export default function MonthlyReport() {
                     <Td>{r.site}</Td>
                     <Td>{r.department}</Td>
                     <Td className="tabular text-right">{num(r.records, 0)}</Td>
-                    <Td className="tabular text-right font-semibold">{num(r.total_allowances)}</Td>
-                    <Td className="tabular text-right">{num(r.incentive)}</Td>
-                    <Td className="tabular text-right">{num(r.bonus)}</Td>
-                    <Td className="tabular text-right">{num(r.adjustments)}</Td>
-                    <Td className="tabular text-right">{num(r.overtime)}</Td>
-                    <Td
-                      className="tabular text-right"
-                      title={`${num(r.absence_days, 0)} absence day(s) + ${num(
-                        r.deducted_leaves,
-                        0,
-                      )} deducted leave(s)`}
-                    >
-                      {num(r.deducted_days)}
-                    </Td>
-                    <Td className="tabular text-right">{num(r.absence_penalties_only)}</Td>
-                    <Td className="tabular text-right">{num(r.other_penalties)}</Td>
-                    <Td
-                      className="tabular text-right"
-                      title={`${num(r.adjusted_days)} adjusted day(s) × ${
-                        lookups.requiredHoursPerDay
-                      } h + ${num(r.adjusted_hours)} adjusted hour(s) — reduces Total Deductions`}
-                    >
-                      {num(r.adjusted_total_hours)}
-                    </Td>
-                    <Td
-                      className="tabular text-right"
-                      title={`${num(r.late_hours)} h late in total, less the ${
-                        lookups.lateGraceHours
-                      } h grace`}
-                    >
-                      {num(r.late_deducted_hours)}
-                    </Td>
-                    <Td
-                      className={`tabular text-right font-semibold ${
-                        Number(r.total_deductions) > 0 ? 'text-on-danger' : ''
-                      }`}
-                      title={`(${num(r.deducted_days)} deducted + ${num(
-                        r.absence_penalties_only,
-                      )} absence penalty + ${num(r.other_penalties)} other penalty day(s)) × ${
-                        lookups.requiredHoursPerDay
-                      } h − ${num(r.adjusted_total_hours)} h adjusted + ${num(
-                        r.late_deducted_hours,
-                      )} h late deducted`}
-                    >
-                      {num(r.total_deductions)}
-                    </Td>
-                    <Td className="tabular text-right">{num(r.salary_advance)}</Td>
+                    {payrollColumns.map((c) => (
+                      <Td
+                        key={c.key}
+                        className={`tabular text-right ${
+                          c.key === 'total_additions' ? 'font-semibold' : ''
+                        } ${
+                          (c.key === 'payroll_deductions' || c.key === 'other_deductions') &&
+                          Number(r[c.key]) > 0
+                            ? 'text-on-danger'
+                            : ''
+                        }`}
+                        title={c.tip ? c.tip(r) : undefined}
+                      >
+                        {num(r[c.key], c.digits)}
+                      </Td>
+                    ))}
                     {detailed &&
                       detailColumns.map((c) => (
                         <Td key={c.key} className="tabular text-right">
@@ -492,14 +473,11 @@ export default function MonthlyReport() {
       <p className="no-print text-xs text-ink-4">
         Records is the number of attendance days recorded for that employee in the period; every
         other figure on the row is built from them, so a low count beside full allowances means
-        days are missing rather than money is owed. Deducted Days = Absence Days + Deducted Leaves.
-        Absence Penalties are the absence scale beyond the absent day itself (a first absence of
-        the year costs 1.25 days: 1 deducted day + 0.25 penalty). Other Penalties are those entered
-        on the Adjustments page. Adjusted = Adjusted Days × {lookups.requiredHoursPerDay} + Adjusted
-        Hours. Late Deducted = max(0, late hours for the period − {lookups.lateGraceHours}). Total
-        Deductions = (Deducted Days + Absence Penalties + Other Penalties) ×{' '}
-        {lookups.requiredHoursPerDay} − Adjusted + Late Deducted; hover the figure for that
-        breakdown, or open the employee report for the days behind it.
+        days are missing rather than money is owed. Total Additions = Allowances + Incentive + Bonus
+        (overtime is in hours beside it). Payroll Deductions = Absence Days + Deducted Leaves.
+        Other Deductions = Absence Penalties + Other Penalties + Late Hours beyond{' '}
+        {lookups.lateGraceHours} h ÷ {hpd}. Total Adjustments = Adjusted Days + Adjusted Hours ÷{' '}
+        {hpd}. Hover a figure for its parts; Detailed view shows them as columns.
       </p>
     </div>
   )

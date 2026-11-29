@@ -391,3 +391,6 @@ button { padding: 8px 12px; }
   background: rgba(245, 158, 11, 0.1);
   font-size: 13px;
 }
+
+/* Formula line under each result: small, quiet, wraps on phones. */
+.kpi .formula { display: block; margin-top: 4px; font-size: 11px; line-height: 1.25; }

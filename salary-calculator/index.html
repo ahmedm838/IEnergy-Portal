@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="../favicon.png?v=2" />
   <link rel="stylesheet" href="../responsive.css?v=2" />
   <link rel="stylesheet" href="../home.css?v=24" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
   <script src="../theme.js?v=4"></script>
   <script src="../print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -67,148 +67,154 @@
 
       <div class="grid inputs-grid">
         <label class="field">
-          <span>Basic gross salary (EGP)</span>
+          <span>Basic salary (EGP)</span>
           <input id="basicGross" inputmode="decimal" placeholder="min 5,500 (e.g. 6,000)" />
+          <small class="hint">Monthly basic salary. Day = Basic ÷ 30, hour = Basic ÷ 240.</small>
         </label>
-<label class="field">
-          <span>Allowances (EGP)</span>
-          <input id="allowances" inputmode="decimal" placeholder="e.g. 700" />
-        </label>
-
-        <label class="field">
-          <span>Incentive (EGP)</span>
-          <input id="incentive" inputmode="decimal" placeholder="e.g. 300" />
-        </label>
-
-        <label class="field">
-          <span>Bonus (EGP)</span>
-          <input id="bonus" inputmode="decimal" placeholder="e.g. 500" />
-          <small class="hint">Bonus granted this month</small>
-        </label>
-
-        <label class="field">
-          <span>Overtime hours</span>
-          <input id="overtimeHours" inputmode="decimal" placeholder="e.g. 12" />
-          <small class="hint">Hours × hourly rate × 1.5.</small>
-        </label>
-
-        <label class="field">
-          <span>Deduction hours</span>
-          <input id="deductionHours" inputmode="text" placeholder="e.g. 4 or -4" />
-          <small class="hint">Hours × hourly rate; negative hours add to gross.</small>
-        </label>
-
-        <label class="field">
-          <span>Deduction days</span>
-          <input id="deductionDays" inputmode="decimal" placeholder="e.g. 1" />
-          <small class="hint">Days × 8 × hourly rate.</small>
-        </label>
-
-        <label class="field">
-          <span>Penalties days</span>
-          <input id="penaltiesDays" inputmode="decimal" placeholder="e.g. 0.5" />
-          <small class="hint">Days × 8 × hourly rate.</small>
-        </label>
-
-        <label class="field">
-          <span>Salary adjustment (EGP)</span>
-          <input id="salaryAdjustment" inputmode="text" placeholder="e.g. 500 or -500" />
-          <small class="hint">Added to gross; negative amounts reduce gross.</small>
-        </label>
-
-        <label class="field">
-          <span>Medical insurance (EGP)</span>
-          <input id="medicalInsurance" inputmode="decimal" placeholder="e.g. 250" />
-          <small class="hint">Deducted from gross salary.</small>
-        </label>
-
-        <label class="field">
-          <span>Advance salary loan (EGP)</span>
-          <input id="advanceLoan" inputmode="decimal" placeholder="e.g. 500" />
-          <small class="hint">Deducted from net salary.</small>
-        </label>
-
         <label class="field">
           <span>S.I. Basic wage (EGP)</span>
           <input id="insurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
           <small class="hint">Between 5,500 and 16,700.</small>
         </label>
+        <label class="field">
+          <span>Allowances (EGP)</span>
+          <input id="allowances" inputmode="decimal" placeholder="e.g. 700" />
+          <small class="hint">Part of Total additions.</small>
+        </label>
+        <label class="field">
+          <span>Incentive (EGP)</span>
+          <input id="incentive" inputmode="decimal" placeholder="e.g. 300" />
+          <small class="hint">Part of Total additions.</small>
+        </label>
+        <label class="field">
+          <span>Bonus (EGP)</span>
+          <input id="bonus" inputmode="decimal" placeholder="e.g. 500" />
+          <small class="hint">Part of Total additions.</small>
+        </label>
+        <label class="field">
+          <span>Overtime hours</span>
+          <input id="overtimeHours" inputmode="decimal" placeholder="e.g. 12" />
+          <small class="hint">Hours × hour × 1.5 → Total additions.</small>
+        </label>
+        <label class="field">
+          <span>Deducted days</span>
+          <input id="deductionDays" inputmode="decimal" placeholder="e.g. 1" />
+          <small class="hint">Leaves + absence days. Days × day → Payroll deductions.</small>
+        </label>
+        <label class="field">
+          <span>Late hours</span>
+          <input id="deductionHours" inputmode="decimal" placeholder="e.g. 4" />
+          <small class="hint">Late beyond the grace. (Hours ÷ 8) × day → Other deductions.</small>
+        </label>
+        <label class="field">
+          <span>Penalty days</span>
+          <input id="penaltiesDays" inputmode="decimal" placeholder="e.g. 0.5" />
+          <small class="hint">Absence + other penalties. Days × day → Other deductions.</small>
+        </label>
+        <label class="field">
+          <span>Adjusted days</span>
+          <input id="adjustmentDays" inputmode="text" placeholder="e.g. 1 or -1" />
+          <small class="hint">Days × day → Total adjustments.</small>
+        </label>
+        <label class="field">
+          <span>Adjusted hours</span>
+          <input id="adjustmentHours" inputmode="text" placeholder="e.g. 4 or -4" />
+          <small class="hint">(Hours ÷ 8) × day → Total adjustments.</small>
+        </label>
+        <label class="field">
+          <span>Medical insurance (EGP)</span>
+          <input id="medicalInsurance" inputmode="decimal" placeholder="e.g. 250" />
+          <small class="hint">Deducted from the paid salary.</small>
+        </label>
+        <label class="field">
+          <span>Salary advance (EGP)</span>
+          <input id="advanceLoan" inputmode="decimal" placeholder="e.g. 500" />
+          <small class="hint">Deducted from the paid salary.</small>
+        </label>
       </div>
 
       <div class="actions">
         <button id="btnCalc" class="primary" type="button">Calculate</button>
-<button id="btnReset" class="secondary" type="button">Reset</button>
+        <button id="btnReset" class="secondary" type="button">Reset</button>
       </div>
-
-        
 
 <div class="results" aria-live="polite">
   <div class="kpi">
-    <div class="label">Gross before deductions</div>
-    <div class="value" id="grossBeforeDeductions">—</div>
+    <div class="label">Total additions</div>
+    <div class="value" id="totalAdditions">—</div>
+    <small class="hint formula">Allowances + Incentive + Bonus + Overtime</small>
   </div>
-
   <div class="kpi">
-              <div class="label">Gross after deductions</div>
+    <div class="label">Total adjustments</div>
+    <div class="value" id="totalAdjustments">—</div>
+    <small class="hint formula">(Adjusted days + Adjusted hours ÷ 8) × day</small>
+  </div>
+  <div class="kpi">
+    <div class="label">Payroll deductions</div>
+    <div class="value" id="payrollDeductions">—</div>
+    <small class="hint formula">Deducted days × day</small>
+  </div>
+  <div class="kpi">
+    <div class="label">Gross salary</div>
     <div class="value" id="grossMonthly">—</div>
+    <small class="hint formula">Basic + Additions + Adjustments − Payroll deductions</small>
   </div>
-
   <div class="kpi">
-    <div class="label">Employee SI deduction</div>
+    <div class="label">Employee S.I. share</div>
     <div class="value" id="siMonthly">—</div>
+    <small class="hint formula">S.I. Basic wage × employee %</small>
   </div>
-
-
   <div class="kpi">
     <div class="label">Taxable salary</div>
     <div class="value" id="taxableMonthly">—</div>
+    <small class="hint formula">Gross − Employee S.I. share</small>
   </div>
-
   <div class="kpi">
-    <div class="label">Taxes and Funds</div>
-    <div class="value" id="taxesAndFundsMonthly">—</div>
+    <div class="label">Taxes</div>
+    <div class="value" id="taxesMonthly">—</div>
+    <small class="hint formula">Tax table on (Taxable × 12 − 20,000) ÷ 12</small>
   </div>
-
-
-  <div class="kpi net">
+  <div class="kpi">
+    <div class="label">Other funds</div>
+    <div class="value" id="fundsMonthly">—</div>
+    <small class="hint formula">Gross × 0.05% (martyrs' fund)</small>
+  </div>
+  <div class="kpi">
     <div class="label">Net salary</div>
     <div class="value" id="netMonthly">—</div>
+    <small class="hint formula">Gross − Employee S.I. − Company S.I. − Taxes − Other funds</small>
+  </div>
+  <div class="kpi">
+    <div class="label">Other deductions</div>
+    <div class="value" id="otherDeductions">—</div>
+    <small class="hint formula">(Penalty days + Late hours ÷ 8) × day</small>
+  </div>
+  <div class="kpi net">
+    <div class="label">Paid salary</div>
+    <div class="value" id="paidMonthly">—</div>
+    <small class="hint formula">Net − Other deductions − Salary advance − Medical insurance</small>
   </div>
 </div>
-
 
       <hr />
 
       <div class="breakdown">
         <h3>Breakdown</h3>
         <dl>
-          <div><dt>Gross after deductions (annual)</dt><dd id="grossAfterMedicalAnnual">—</dd></div>
-
-          <div><dt>S.I. Basic wage used</dt><dd id="insurableUsed">—</dd></div>
-
-          <div><dt>Employee SI deduction (annual)</dt><dd id="siAnnual">—</dd></div>
-
-          <div><dt>Taxable income (annual)</dt><dd id="taxableAnnual">—</dd></div>
-          <div><dt>Taxes and Funds (annual)</dt><dd id="taxesAndFundsAnnual">—</dd></div>
-
-          <div><dt>Hourly rate (Basic/240)</dt><dd id="hourlyRate">—</dd></div>
-          <div><dt>Overtime value (monthly)</dt><dd id="overtimeValue">—</dd></div>
-          <div><dt>Hour deductions (monthly)</dt><dd id="hourDeductionValue">—</dd></div>
-          <div><dt>Day deductions (monthly)</dt><dd id="dayDeductionValue">—</dd></div>
-          <div><dt>Penalties (monthly)</dt><dd id="penaltiesValue">—</dd></div>
-
-          <div><dt>Company SI contribution (monthly)</dt><dd id="companySiMonthly">—</dd></div>
-          <div><dt>Total Cost Excluding Transportation</dt><dd id="totalCostExcludingTransportation">—</dd></div>
-</dl>
+          <div><dt>Hour (Basic ÷ 240)</dt><dd id="hourlyRate">—</dd></div>
+          <div><dt>Day (Basic ÷ 30)</dt><dd id="dayRate">—</dd></div>
+          <div><dt>Overtime value (Hours × hour × 1.5)</dt><dd id="overtimeValue">—</dd></div>
+          <div><dt>Company S.I. share (S.I. Basic wage × company %)</dt><dd id="companySiMonthly">—</dd></div>
+          <div><dt>Taxable income (annual) = Taxable × 12 − 20,000</dt><dd id="taxableAnnual">—</dd></div>
+          <div><dt>Taxes (annual)</dt><dd id="taxesAnnual">—</dd></div>
+          <div><dt>Total cost excl. transportation = Gross + Company S.I.</dt><dd id="totalCostExcludingTransportation">—</dd></div>
+        </dl>
       </div>
     </section>
 
-    
     <section class="card">
-      <h2>Basic Gross Salary Calculator</h2>
-      <p class="sub">
-        
-      </p>
+      <h2>Basic Salary Calculator</h2>
+      <p class="sub">Finds the basic salary that gives the target paid salary, with the same formulas as above.</p>
 
       <div id="errorsSolve" class="errors" hidden></div>
 
@@ -220,36 +226,34 @@
         </label>
 
         <label class="field">
-          <span>Allowances (EGP)</span>
-          <input id="solveAllowances" inputmode="decimal" placeholder="e.g. 700" />
-          <small class="hint">Total allowances paid.</small>
-        </label>
-      
-
-        <label class="field">
           <span>S.I. Basic wage (EGP)</span>
           <input id="solveInsurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
           <small class="hint">Must be between 5,500 and 16,700.</small>
         </label>
 
+        <label class="field">
+          <span>Allowances (EGP)</span>
+          <input id="solveAllowances" inputmode="decimal" placeholder="e.g. 700" />
+          <small class="hint">Total allowances paid.</small>
+        </label>
 
         <label class="field">
-          <span>Calculated Basic Gross (EGP)</span>
+          <span>Calculated Basic salary (EGP)</span>
           <input id="solveOutBasicGross" readonly />
         </label>
 
         <label class="field">
-          <span>Taxes and Funds (EGP)</span>
+          <span>Taxes and funds (EGP)</span>
           <input id="solveOutTaxesAndFunds" readonly />
         </label>
 
         <label class="field">
-          <span>Estimated net salary (EGP)</span>
+          <span>Estimated paid salary (EGP)</span>
           <input id="solveOutNet" readonly />
         </label>
       </div>
       <div class="actions center">
-        <button id="btnSolveGross" class="primary" type="button">Calculate Basic Gross Salary</button>
+        <button id="btnSolveGross" class="primary" type="button">Calculate Basic Salary</button>
       </div>
     </section>
 
@@ -259,7 +263,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261122_2"></script>
+  <script src="app.js?v=20261130_1"></script>
   <script src="../auth.js?v=18"></script>
   <script>
     (function () {
