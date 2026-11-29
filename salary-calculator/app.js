@@ -43,7 +43,9 @@ let salarySettingsState = "loading"; // loading | ready | fallback
 // si_company_share_pct), loaded by loadSalarySettings().
 let DEFAULT_EMPLOYEE_SI_RATE_PCT = 11;
 let DEFAULT_COMPANY_SI_RATE_PCT = 18.75;
-const DEFAULT_PERSONAL_EXEMPTION_ANNUAL = 20000;
+// Annual personal exemption. Fallback only: the real value comes from the
+// Settings page (app_settings personal_exemption_annual).
+let DEFAULT_PERSONAL_EXEMPTION_ANNUAL = 20000;
 
 
 let calculatorBindingsInitialized = false;
@@ -105,6 +107,7 @@ function wireThousandsSeparators() {
     "bonus",
     "medicalInsurance",
     "advanceLoan",
+    "salaryAdjustment",
     "insurableBase"
   ];
 
@@ -232,13 +235,14 @@ function clearResults() {
  *
  *   day value          = Basic / 30   (hourly = Basic / 240, x 8)
  *   Total additions    = Allowances + Incentive + Bonus + Overtime hrs x hourly x 1.5
- *   Total adjustments  = (Adjusted days + Adjusted hours / 8) x day value
+ *   Total adjustments  = (Adjusted days + Adjusted hours / 8) x day value + Salary adjustment
  *   Payroll deductions = Deducted days x day value
  *   Gross              = Basic + Total additions + Total adjustments - Payroll deductions
  *   Taxable            = Gross - Employee S.I. share
- *   Taxes              = tax table on (Taxable x 12 - 20,000), / 12
+ *   Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
- *   Net                = Gross - Employee S.I. - Company S.I. - Taxes - Other funds
+ *   Net                = Gross - Employee S.I. - Taxes - Other funds
+ *                        (the company S.I. share is the company's cost, not the employee's)
  *   Other deductions   = (Penalty days + Late hours / 8) x day value
  *   Paid               = Net - Other deductions - Salary advance - Medical insurance
  */
@@ -249,7 +253,7 @@ function computeMonth(p) {
   const overtimeValue = p.overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
   const totalAdditions = p.allowances + p.incentive + p.bonus + overtimeValue;
   const adjustmentDaysTotal = p.adjustmentDays + p.adjustmentHours / HOURS_PER_DAY;
-  const totalAdjustments = adjustmentDaysTotal * dayRate;
+  const totalAdjustments = adjustmentDaysTotal * dayRate + p.salaryAdjustment;
   const payrollDeductions = p.deductionDays * dayRate;
 
   const gross = p.basic + totalAdditions + totalAdjustments - payrollDeductions;
@@ -264,7 +268,7 @@ function computeMonth(p) {
   const taxes = taxesAnnual / 12;
   const funds = Math.max(0, gross) * 0.0005;
 
-  const net = gross - siEmployee - siCompany - taxes - funds;
+  const net = gross - siEmployee - taxes - funds;
 
   const otherDeductionDays = p.penaltiesDays + p.lateHours / HOURS_PER_DAY;
   const otherDeductions = otherDeductionDays * dayRate;
@@ -293,6 +297,7 @@ function calculate() {
     penaltiesDays: v("penaltiesDays"),
     adjustmentDays: v("adjustmentDays"),
     adjustmentHours: v("adjustmentHours"),
+    salaryAdjustment: v("salaryAdjustment"),
     medicalInsurance: v("medicalInsurance"),
     advanceLoan: v("advanceLoan"),
   };
@@ -312,6 +317,7 @@ function calculate() {
   // Adjustments can go either way: negative takes money back.
   if (!Number.isFinite(p.adjustmentDays)) errs.push("Adjusted days is not a valid number.");
   if (!Number.isFinite(p.adjustmentHours)) errs.push("Adjusted hours is not a valid number.");
+  if (!Number.isFinite(p.salaryAdjustment)) errs.push("Salary adjustment is not a valid number.");
   validateNonNegative("Medical insurance", p.medicalInsurance, errs);
   validateNonNegative("Salary advance", p.advanceLoan, errs);
 
@@ -367,7 +373,7 @@ function computeNetMonthlyForBasicGross(basicGross, p) {
     allowances: p.allowances,
     incentive: 0, bonus: 0, overtimeHours: 0,
     deductionDays: 0, lateHours: 0, penaltiesDays: 0,
-    adjustmentDays: 0, adjustmentHours: 0,
+    adjustmentDays: 0, adjustmentHours: 0, salaryAdjustment: 0,
     medicalInsurance: 0, advanceLoan: 0,
   });
   if (r.gross < 0) return { ok: false, reason: "Gross salary became negative." };
@@ -513,6 +519,7 @@ function resetForm() {
   $("bonus").value = "";
   $("adjustmentDays").value = "";
   $("adjustmentHours").value = "";
+  $("salaryAdjustment").value = "";
 
   $("overtimeHours").value = "";
   $("deductionHours").value = "";
@@ -589,7 +596,7 @@ async function loadSalarySettings() {
     const { data, error } = await supabase
       .from("app_settings")
       .select("key, value")
-      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct"]);
+      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct", "personal_exemption_annual"]);
     if (error) throw error;
     const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
 
@@ -602,6 +609,10 @@ async function loadSalarySettings() {
     const co = Number(map.si_company_share_pct);
     if (map.si_employee_share_pct != null && Number.isFinite(emp) && emp >= 0 && emp <= 100) DEFAULT_EMPLOYEE_SI_RATE_PCT = emp;
     if (map.si_company_share_pct != null && Number.isFinite(co) && co >= 0 && co <= 100) DEFAULT_COMPANY_SI_RATE_PCT = co;
+
+    const ex = Number(map.personal_exemption_annual);
+    if (map.personal_exemption_annual != null && Number.isFinite(ex) && ex >= 0) DEFAULT_PERSONAL_EXEMPTION_ANNUAL = ex;
+    applyExemptionText();
 
     const b = map.salary_tax_brackets;
     if (Array.isArray(b) && b.length && b.every((x) => x && Number.isFinite(Number(x.rate)))) {
@@ -617,7 +628,7 @@ async function loadSalarySettings() {
     salarySettingsState = "fallback";
     if (note) {
       note.hidden = false;
-      note.textContent = "Could not load the salary tax settings; using the built-in 2026 table and S.I. range " + siRangeText() + ".";
+      note.textContent = "Could not load the salary tax settings; using the built-in 2026 table, S.I. range " + siRangeText() + " and a " + DEFAULT_PERSONAL_EXEMPTION_ANNUAL.toLocaleString("en-US") + " personal exemption.";
     }
   } finally {
     applySiRangeToFields();
@@ -625,6 +636,12 @@ async function loadSalarySettings() {
   }
 }
 window.loadSalarySettings = loadSalarySettings;
+
+/** Put the exemption from Settings into the formula lines that name it. */
+function applyExemptionText() {
+  const t = DEFAULT_PERSONAL_EXEMPTION_ANNUAL.toLocaleString("en-US");
+  document.querySelectorAll("[data-exemption]").forEach((el) => { el.textContent = t; });
+}
 
 function initCalculatorBindings() {
   if (calculatorBindingsInitialized) return;
@@ -651,7 +668,7 @@ function initCalculatorBindings() {
   [
     "basicGross","allowances","incentive","bonus",
     "overtimeHours","deductionDays","deductionHours","penaltiesDays",
-    "adjustmentDays","adjustmentHours",
+    "adjustmentDays","adjustmentHours","salaryAdjustment",
     "medicalInsurance","advanceLoan",
     "insurableBase",
     "solveTargetNet","solveInsurableBase","solveAllowances"

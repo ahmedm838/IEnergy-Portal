@@ -122,6 +122,11 @@
           <small class="hint">(Hours ÷ 8) × day → Total adjustments.</small>
         </label>
         <label class="field">
+          <span>Salary adjustment (EGP)</span>
+          <input id="salaryAdjustment" inputmode="text" placeholder="e.g. 500 or -500" />
+          <small class="hint">Amount → Total adjustments; negative reduces it.</small>
+        </label>
+        <label class="field">
           <span>Medical insurance (EGP)</span>
           <input id="medicalInsurance" inputmode="decimal" placeholder="e.g. 250" />
           <small class="hint">Deducted from the paid salary.</small>
@@ -147,7 +152,7 @@
   <div class="kpi">
     <div class="label">Total adjustments</div>
     <div class="value" id="totalAdjustments">—</div>
-    <small class="hint formula">(Adjusted days + Adjusted hours ÷ 8) × day</small>
+    <small class="hint formula">(Adjusted days + Adjusted hours ÷ 8) × day + Salary adjustment</small>
   </div>
   <div class="kpi">
     <div class="label">Payroll deductions</div>
@@ -172,7 +177,7 @@
   <div class="kpi">
     <div class="label">Taxes</div>
     <div class="value" id="taxesMonthly">—</div>
-    <small class="hint formula">Tax table on (Taxable × 12 − 20,000) ÷ 12</small>
+    <small class="hint formula">Tax table on (Taxable × 12 − <span data-exemption>20,000</span>) ÷ 12</small>
   </div>
   <div class="kpi">
     <div class="label">Other funds</div>
@@ -182,7 +187,7 @@
   <div class="kpi">
     <div class="label">Net salary</div>
     <div class="value" id="netMonthly">—</div>
-    <small class="hint formula">Gross − Employee S.I. − Company S.I. − Taxes − Other funds</small>
+    <small class="hint formula">Gross − Employee S.I. share − Taxes − Other funds</small>
   </div>
   <div class="kpi">
     <div class="label">Other deductions</div>
@@ -204,8 +209,8 @@
           <div><dt>Hour (Basic ÷ 240)</dt><dd id="hourlyRate">—</dd></div>
           <div><dt>Day (Basic ÷ 30)</dt><dd id="dayRate">—</dd></div>
           <div><dt>Overtime value (Hours × hour × 1.5)</dt><dd id="overtimeValue">—</dd></div>
-          <div><dt>Company S.I. share (S.I. Basic wage × company %)</dt><dd id="companySiMonthly">—</dd></div>
-          <div><dt>Taxable income (annual) = Taxable × 12 − 20,000</dt><dd id="taxableAnnual">—</dd></div>
+          <div><dt>Company S.I. share (company cost, not deducted) = S.I. Basic wage × company %</dt><dd id="companySiMonthly">—</dd></div>
+          <div><dt>Taxable income (annual) = Taxable × 12 − <span data-exemption>20,000</span> (personal exemption)</dt><dd id="taxableAnnual">—</dd></div>
           <div><dt>Taxes (annual)</dt><dd id="taxesAnnual">—</dd></div>
           <div><dt>Total cost excl. transportation = Gross + Company S.I.</dt><dd id="totalCostExcludingTransportation">—</dd></div>
         </dl>
@@ -263,7 +268,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261130_1"></script>
+  <script src="app.js?v=20261130_2"></script>
   <script src="../auth.js?v=18"></script>
   <script>
     (function () {

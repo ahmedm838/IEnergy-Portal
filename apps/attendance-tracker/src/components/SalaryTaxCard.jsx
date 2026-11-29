@@ -16,6 +16,8 @@ import { Alert, Button, Card, CardHeader, Field, Input, Td, Th } from './ui'
  *   si_gross_wage_max    highest S.I. gross wage the Employee Database accepts
  *   si_employee_share_pct  employee's S.I. share, % of the S.I. basic wage
  *   si_company_share_pct   company's S.I. share, % of the S.I. basic wage
+ *   personal_exemption_annual  annual personal exemption taken off taxable
+ *                              income before the tax table
  *
  * The S.I. basic wage band also applies in the Employee Database, and the
  * database itself checks both bands when a wage is saved.
@@ -48,6 +50,7 @@ export const DEFAULT_SI_GROSS_MAX = 71000
 const WAGE_CEILING = 99999
 export const DEFAULT_SI_EMPLOYEE_PCT = 11
 export const DEFAULT_SI_COMPANY_PCT = 18.75
+export const DEFAULT_PERSONAL_EXEMPTION = 20000
 
 const fmt = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }))
 const num = (v) => {
@@ -73,6 +76,7 @@ export default function SalaryTaxCard({ readOnly }) {
   const [grossMax, setGrossMax] = useState('')
   const [empPct, setEmpPct] = useState('')
   const [coPct, setCoPct] = useState('')
+  const [exemption, setExemption] = useState('')
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -83,7 +87,7 @@ export default function SalaryTaxCard({ readOnly }) {
         supabase
           .from('app_settings')
           .select('key, value')
-          .in('key', ['salary_tax_brackets', 'si_wage_min', 'si_wage_max', 'si_gross_wage_min', 'si_gross_wage_max', 'si_employee_share_pct', 'si_company_share_pct']),
+          .in('key', ['salary_tax_brackets', 'si_wage_min', 'si_wage_max', 'si_gross_wage_min', 'si_gross_wage_max', 'si_employee_share_pct', 'si_company_share_pct', 'personal_exemption_annual']),
       )
       const map = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]))
       const brackets = Array.isArray(map.salary_tax_brackets) && map.salary_tax_brackets.length
@@ -97,6 +101,7 @@ export default function SalaryTaxCard({ readOnly }) {
         grossMax: fmt(map.si_gross_wage_max ?? DEFAULT_SI_GROSS_MAX),
         empPct: String(map.si_employee_share_pct ?? DEFAULT_SI_EMPLOYEE_PCT),
         coPct: String(map.si_company_share_pct ?? DEFAULT_SI_COMPANY_PCT),
+        exemption: fmt(map.personal_exemption_annual ?? DEFAULT_PERSONAL_EXEMPTION),
       }
       setSaved(s)
       setRows(s.rows)
@@ -106,6 +111,7 @@ export default function SalaryTaxCard({ readOnly }) {
       setGrossMax(s.grossMax)
       setEmpPct(s.empPct)
       setCoPct(s.coPct)
+      setExemption(s.exemption)
     } catch (err) {
       setError(err.message)
     }
@@ -119,7 +125,8 @@ export default function SalaryTaxCard({ readOnly }) {
       (grossMin !== saved.grossMin ? 1 : 0) +
       (grossMax !== saved.grossMax ? 1 : 0) +
       (empPct !== saved.empPct ? 1 : 0) +
-      (coPct !== saved.coPct ? 1 : 0)
+      (coPct !== saved.coPct ? 1 : 0) +
+      (exemption !== saved.exemption ? 1 : 0)
     : 0
 
   const setCell = (i, key, value) =>
@@ -178,7 +185,9 @@ export default function SalaryTaxCard({ readOnly }) {
     const cPct = num(coPct)
     if (ePct === null || Number.isNaN(ePct) || ePct < 0 || ePct > 100) return { problem: 'The employee S.I. share must be a percentage between 0 and 100.' }
     if (cPct === null || Number.isNaN(cPct) || cPct < 0 || cPct > 100) return { problem: 'The company S.I. share must be a percentage between 0 and 100.' }
-    return { brackets, min, max, gMin, gMax, ePct, cPct }
+    const exempt = num(exemption)
+    if (exempt === null || Number.isNaN(exempt) || exempt < 0) return { problem: 'Enter the annual personal exemption (0 or more).' }
+    return { brackets, min, max, gMin, gMax, ePct, cPct, exempt }
   }
 
   async function save() {
@@ -201,6 +210,7 @@ export default function SalaryTaxCard({ readOnly }) {
             { key: 'si_gross_wage_max', value: parsed.gMax, description: 'Employee Database: maximum S.I. gross wage' },
             { key: 'si_employee_share_pct', value: parsed.ePct, description: 'Salary Calculator: employee S.I. share, % of S.I. basic wage' },
             { key: 'si_company_share_pct', value: parsed.cPct, description: 'Salary Calculator: company S.I. share, % of S.I. basic wage' },
+            { key: 'personal_exemption_annual', value: parsed.exempt, description: 'Salary Calculator: annual personal exemption, taken off annual taxable income' },
           ],
           { onConflict: 'key' },
         ),
@@ -235,8 +245,8 @@ export default function SalaryTaxCard({ readOnly }) {
         {notice && <Alert tone="success" onDismiss={() => setNotice(null)}>{notice}</Alert>}
       </div>
 
-      {/* The six numbers in one row on a wide screen. */}
-      <div className="grid items-start gap-4 px-5 pt-5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* The seven numbers in one row on a wide screen. */}
+      <div className="grid items-start gap-4 px-5 pt-5 sm:grid-cols-3 lg:grid-cols-7">
         {[
           ['Minimum S.I. basic wage (EGP)', 'Salary Calculator and Employee Database refuse a basic wage below this.', siMin, setSiMin],
           ['Maximum S.I. basic wage (EGP)', 'Salary Calculator and Employee Database refuse a basic wage above this.', siMax, setSiMax],
@@ -268,6 +278,19 @@ export default function SalaryTaxCard({ readOnly }) {
             />
           </Field>
         ))}
+        <Field
+          label="Annual personal exemption (EGP)"
+          hint="Taken off annual taxable income before the tax table. Used by the Salary Calculator."
+        >
+          <Input
+            inputMode="decimal"
+            className="tabular"
+            value={exemption}
+            disabled={disabled}
+            onChange={(e) => setExemption(e.target.value)}
+            onBlur={() => { const n = num(exemption); if (Number.isFinite(n)) setExemption(fmt(n)) }}
+          />
+        </Field>
       </div>
 
       <div className="p-5">
@@ -363,9 +386,9 @@ export default function SalaryTaxCard({ readOnly }) {
           onDiscard={() => {
             setRows(saved.rows); setSiMin(saved.siMin); setSiMax(saved.siMax)
             setGrossMin(saved.grossMin); setGrossMax(saved.grossMax)
-            setEmpPct(saved.empPct); setCoPct(saved.coPct)
+            setEmpPct(saved.empPct); setCoPct(saved.coPct); setExemption(saved.exemption)
           }}
-          hint="Salary taxes, the S.I. wage limits and the S.I. shares are saved together."
+          hint="Salary taxes, the S.I. wage limits, the S.I. shares and the personal exemption are saved together."
         />
       )}
     </Card>
