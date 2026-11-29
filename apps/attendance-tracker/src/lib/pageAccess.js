@@ -24,6 +24,10 @@ export const PAGES = [
     about: 'Attendance, adjustments, leave balances and payroll reports. Users get the Employee report only, for themselves and people below them in their sector.',
   },
   {
+    page: 'employee-report', label: 'Employee Report', defaults: ['user'],
+    about: 'The Attendance Tracker\'s Employee report on its own tile: a user\'s own attendance and that of people below them in their sector.',
+  },
+  {
     page: 'employee-database', label: 'Employees Database', defaults: ['admin'],
     about: 'Full personnel records: national ID, address, wages, social insurance, contacts and scanned documents. Only admins can edit.',
   },

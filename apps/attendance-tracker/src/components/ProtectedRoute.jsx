@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { canOpenPage, usePageAccess } from '../lib/pageAccess'
+import { ONLY } from '../lib/only'
 import { Alert, Button, Card, Spinner } from './ui'
 
 /**
@@ -103,11 +104,15 @@ export default function ProtectedRoute({ children, requireAdmin = false, require
      in the tab answers at once. */
   if (!requireSuperAdmin && role !== 'super_admin') {
     if (access === undefined) return <Spinner label="Checking your access…" />
-    if (canOpenPage(access, 'attendance-tracker', role) === false) {
+    /* Opened from the Employee Report tile (?only=report), the tile's
+       own row in Page access decides; otherwise the tracker's. */
+    const pageKey = ONLY === 'report' ? 'employee-report' : 'attendance-tracker'
+    const pageName = ONLY === 'report' ? 'The Employee Report' : 'The Attendance Tracker'
+    if (canOpenPage(access, pageKey, role) === false) {
       return (
         <Shell>
           <Alert tone="error" title="Not open to your role">
-            The Attendance Tracker is not open to your role. A super admin can change this in
+            {pageName} is not open to your role. A super admin can change this in
             Settings, under Page access.
           </Alert>
           <div className="mt-4">

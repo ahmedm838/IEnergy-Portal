@@ -117,6 +117,13 @@
         <!-- Every tile shows to every role. data-role is only the fallback
              until Settings > Page access answers; a tile the role may not
              open is drawn locked, and the page refuses them in any case. -->
+        <!-- The tracker's Employee report on its own: for the user role
+             (Settings > Page access can change that). -->
+        <a class="tile" href="attendance-tracker/?only=report" data-page="employee-report" data-role="user">
+          <div class="tile-title">Employee Report</div>
+          <div class="tile-desc">Your attendance, leaves and balances, and those of people below you.</div>
+        </a>
+
         <a class="tile" href="employee-database/" data-page="employee-database" data-role="admin">
           <div class="tile-title">Employees Database</div>
           <div class="tile-desc">Add and edit employee records.</div>
@@ -253,6 +260,7 @@
         }
         if (el.dataset.role === 'super_admin') return trackerRole === 'super_admin';
         if (el.dataset.role === 'admin') return role === 'admin';
+        if (el.dataset.role === 'user') return trackerRole === 'user' || trackerRole === 'super_admin';
         return true;
       }
 
