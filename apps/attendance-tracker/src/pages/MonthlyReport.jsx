@@ -54,7 +54,7 @@ export default function MonthlyReport() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [exporting, setExporting] = useState(false)
-  /* The detailed view is off by default. These nine are the workings
+  /* The detailed view is off by default. These are the workings
      behind Total Allowances and Total Deductions -- useful when a
      figure is being queried, noise when it is not. */
   const [detailed, setDetailed] = useState(false)
@@ -112,10 +112,29 @@ export default function MonthlyReport() {
     }
   }, [rows])
 
+  /* The three day figures behind Total Deductions, shown on the main
+     view beside it. Deducted days + absence penalties is what the total
+     charges at hours-per-day; other penalties arrive through Deducted
+     Hours. Defined once so the header, the cells and the export cannot
+     disagree about order. */
+  const deductionColumns = useMemo(
+    () => [
+      // Absence days + deducted leaves: days not worked and not paid.
+      { header: 'Deducted days', key: 'deducted_days', numFmt: '#,##0.00', digits: 2 },
+      // The absence scale beyond the absent day itself -- a first
+      // absence of the year is 1.25 days, of which 1 is above and 0.25
+      // is the penalty here.
+      { header: 'Absence penalties (days)', key: 'absence_penalties_only', numFmt: '#,##0.00', digits: 2 },
+      // Penalties entered on the Adjustments page.
+      { header: 'Other penalties (days)', key: 'other_penalties', numFmt: '#,##0.00', digits: 2 },
+    ],
+    [],
+  )
+
   /* Defined once and used twice: the header reads from here, and so
      does the body. The base columns are written out as a header list
      and a separate hand-written row of cells, which only stay in step
-     because somebody counts them. Nine more pairs kept that way would
+     because somebody counts them. More pairs kept that way would
      drift the first time one was added in one place and not the other,
      and a shifted column on a payroll report is a wrong number rather
      than an untidy one.
@@ -134,10 +153,10 @@ export default function MonthlyReport() {
       { header: `Transport (${currency})`, key: 'transport', numFmt: '#,##0.00', digits: 2 },
       { header: 'Adj. days', key: 'adjusted_days', numFmt: '#,##0.00', digits: 2 },
       { header: 'Adj. hours', key: 'adjusted_hours', numFmt: '#,##0.00', digits: 2 },
+      // The two parts of Deducted days, for when that figure is queried.
       { header: 'Deducted leaves', key: 'deducted_leaves', numFmt: '#,##0.00', digits: 2 },
-      { header: 'Sick leaves', key: 'sick_leaves', numFmt: '0', digits: 0 },
       { header: 'Absence days', key: 'absence_days', numFmt: '0', digits: 0 },
-      { header: 'Absence penalty', key: 'absence_penalties', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Sick leaves', key: 'sick_leaves', numFmt: '0', digits: 0 },
     ],
     [currency],
   )
@@ -158,25 +177,17 @@ export default function MonthlyReport() {
       // How many days this row was built from. A low count beside full
       // allowances is a recording gap, not a payroll figure.
       { header: 'Records', key: 'records', numFmt: '0' },
-      // Meals and transport are not listed on their own. They are money,
-      // and the money they make up is the next column; the per-day
-      // figures are on the employee report, beside the days that earned
-      // them. The meal rate from Settings still feeds that calculation.
       { header: `Total Allowances (${currency})`, key: 'total_allowances', numFmt: '#,##0.00' },
       { header: `Incentive (${currency})`, key: 'incentive', numFmt: '#,##0.00' },
       { header: `Bonus (${currency})`, key: 'bonus', numFmt: '#,##0.00' },
       { header: `Adjustments (${currency})`, key: 'adjustments', numFmt: '#,##0.00' },
       { header: 'Overtime (hrs)', key: 'overtime', numFmt: '#,##0.00' },
-      // Late hours, deducted hours, deducted leaves and absence penalties
-      // are no longer listed separately. They still make up Total
-      // Deductions, which is the figure payroll acts on; the breakdown
-      // belongs to the employee report, where the days that produced it
-      // are on screen beside it.
+      ...deductionColumns,
       { header: 'Total Deductions (hrs)', key: 'total_deductions', numFmt: '#,##0.00' },
       { header: `Salary Advance (${currency})`, key: 'salary_advance', numFmt: '#,##0.00' },
       ...(detailed ? detailColumns : []),
     ],
-    [currency, detailed, detailColumns],
+    [currency, detailed, detailColumns, deductionColumns],
   )
 
   async function handleExport() {
@@ -214,7 +225,9 @@ export default function MonthlyReport() {
           // PostgREST hands numeric back as a string. The sheet needs
           // numbers or every one of these lands as text Excel will not
           // add up.
-          ...Object.fromEntries(detailColumns.map((c) => [c.key, Number(r[c.key] ?? 0)])),
+          ...Object.fromEntries(
+            [...deductionColumns, ...detailColumns].map((c) => [c.key, Number(r[c.key] ?? 0)]),
+          ),
         })),
       },
       `period-report-${range.from}_${range.to}.xlsx`,
@@ -416,16 +429,27 @@ export default function MonthlyReport() {
                     <Td className="tabular text-right">{num(r.adjustments)}</Td>
                     <Td className="tabular text-right">{num(r.overtime)}</Td>
                     <Td
+                      className="tabular text-right"
+                      title={`${num(r.absence_days, 0)} absence day(s) + ${num(
+                        r.deducted_leaves,
+                        0,
+                      )} deducted leave(s)`}
+                    >
+                      {num(r.deducted_days)}
+                    </Td>
+                    <Td className="tabular text-right">{num(r.absence_penalties_only)}</Td>
+                    <Td className="tabular text-right">{num(r.other_penalties)}</Td>
+                    <Td
                       className={`tabular text-right font-semibold ${
                         Number(r.total_deductions) > 0 ? 'text-on-danger' : ''
                       }`}
-                      title={`${num(r.deducted_leaves, 0)} deducted leave(s) + ${num(
-                        r.absence_penalties,
-                      )} absence penalty day(s), at ${lookups.requiredHoursPerDay} h, plus ${num(
+                      title={`(${num(r.deducted_days)} deducted day(s) + ${num(
+                        r.absence_penalties_only,
+                      )} absence penalty day(s)) at ${lookups.requiredHoursPerDay} h, plus ${num(
                         r.deducted_hours,
-                      )} h deducted — including late beyond ${lookups.lateGraceHours} h (${num(
-                        r.late_hours,
-                      )} h late in total)`}
+                      )} h deducted — other penalties, less adjusted days/hours, plus late beyond ${
+                        lookups.lateGraceHours
+                      } h (${num(r.late_hours)} h late in total)`}
                     >
                       {num(r.total_deductions)}
                     </Td>
@@ -447,12 +471,14 @@ export default function MonthlyReport() {
       <p className="no-print text-xs text-ink-4">
         Records is the number of attendance days recorded for that employee in the period; every
         other figure on the row is built from them, so a low count beside full allowances means
-        days are missing rather than money is owed. Total Deductions = (Deducted Leaves + Absence
-        Penalties) × {lookups.requiredHoursPerDay} + Deducted Hours, where Deducted Hours =
-        (Penalties × {lookups.requiredHoursPerDay}) − (Adjusted Days ×{' '}
-        {lookups.requiredHoursPerDay}) − Adjusted Hours + any late beyond {lookups.lateGraceHours} h
-        for the period; hover the figure for that breakdown, or open the employee report for the
-        days behind it.
+        days are missing rather than money is owed. Deducted Days = Absence Days + Deducted Leaves.
+        Absence Penalties are the absence scale beyond the absent day itself (a first absence of
+        the year costs 1.25 days: 1 deducted day + 0.25 penalty). Other Penalties are those entered
+        on the Adjustments page. Total Deductions = (Deducted Days + Absence Penalties) ×{' '}
+        {lookups.requiredHoursPerDay} + Deducted Hours, where Deducted Hours = (Other Penalties ×{' '}
+        {lookups.requiredHoursPerDay}) − (Adjusted Days × {lookups.requiredHoursPerDay}) − Adjusted
+        Hours + any late beyond {lookups.lateGraceHours} h for the period; hover the figure for that
+        breakdown, or open the employee report for the days behind it.
       </p>
     </div>
   )
