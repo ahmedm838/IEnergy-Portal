@@ -7,7 +7,7 @@
   <title>IEnergy Portal</title>
   <link rel="icon" type="image/png" href="favicon.png?v=2" />
   <link rel="stylesheet" href="responsive.css?v=2" />
-  <link rel="stylesheet" href="home.css?v=24" />
+  <link rel="stylesheet" href="home.css?v=25" />
   <script src="theme.js?v=4"></script>
   <script src="print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -114,9 +114,9 @@
           <div class="tile-desc">Daily attendance, leave balances and monthly payroll reports.</div>
         </a>
 
-        <!-- Personnel records: admins only. The tile is hidden from a user
-             and the page refuses them in any case, which is the half that
-             matters -- a hidden link is a tidier screen, not a lock. -->
+        <!-- Every tile shows to every role. data-role is only the fallback
+             until Settings > Page access answers; a tile the role may not
+             open is drawn locked, and the page refuses them in any case. -->
         <a class="tile" href="employee-database/" data-page="employee-database" data-role="admin">
           <div class="tile-title">Employees Database</div>
           <div class="tile-desc">Add and edit employee records.</div>
@@ -239,16 +239,58 @@
         badge.hidden = false;
       }
 
+      /* Every role sees every tile. Whether a tile opens is Settings >
+         Page access (the page_access table); where the table has no
+         answer yet, the tile's data-role rule stands in. A tile that may
+         not open is drawn locked and says so when pressed -- and the page
+         itself turns the person away in any case. */
+      function tileAllowed(el, me) {
+        const role = IEnergyAuth.getRole();
+        const trackerRole = me && me.trackerRole;
+        if (el.dataset.page && IEnergyAuth.canOpenPage && me) {
+          const ok = IEnergyAuth.canOpenPage(el.dataset.page, trackerRole);
+          if (ok !== null) return ok;
+        }
+        if (el.dataset.role === 'super_admin') return trackerRole === 'super_admin';
+        if (el.dataset.role === 'admin') return role === 'admin';
+        return true;
+      }
+
+      let noticeTimer = null;
+      function showNoAccess(title) {
+        let box = $('noAccessNotice');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'noAccessNotice';
+          box.className = 'no-access-notice';
+          box.setAttribute('role', 'status');
+          box.setAttribute('aria-live', 'polite');
+          document.body.appendChild(box);
+        }
+        box.textContent = 'You do not have access to ' + (title || 'this page') +
+          '. Ask a super admin to allow it in Settings > Page access.';
+        box.classList.add('show');
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => box.classList.remove('show'), 3500);
+      }
+
+      function wireLockedTiles() {
+        const tiles = document.querySelector('.tiles');
+        if (!tiles || tiles.dataset.lockWired) return;
+        tiles.dataset.lockWired = '1';
+        tiles.addEventListener('click', (e) => {
+          const el = e.target.closest('.tile');
+          if (!el || !el.classList.contains('is-locked')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const t = el.querySelector('.tile-title');
+          showNoAccess(t ? t.textContent.trim() : '');
+        }, true);
+      }
+
       function applyRoleUI() {
         if (!window.IEnergyAuth) return;
-        const role = IEnergyAuth.getRole();
         const me = IEnergyAuth.getProfile && IEnergyAuth.getProfile();
-        document.querySelectorAll('[data-role="admin"]').forEach((el) => {
-          el.style.display = (role === 'admin') ? '' : 'none';
-        });
-        /* A tile for a page listed in Settings > Page access shows when
-           the table lets this role open it. Where the table has no answer
-           yet, the data-role rule above stands. */
         /* The tiles in the order set in Settings > Page access: pages with
            a position first, lowest first; the rest (Change password, and
            any page not given one) after them, in the order written here. */
@@ -262,19 +304,18 @@
             .sort((a, b) => a.p - b.p || a.i - b.i)
             .forEach(({ el }) => tiles.appendChild(el));
         }
-        if (IEnergyAuth.canOpenPage && me) {
-          document.querySelectorAll('[data-page]').forEach((el) => {
-            const ok = IEnergyAuth.canOpenPage(el.dataset.page, me.trackerRole);
-            if (ok !== null) el.style.display = ok ? '' : 'none';
-          });
-        }
-        /* The portal collapses both admin grades into one role, so a
-           super admin's own tile has to read the tracker role, which is
-           the one that still tells them apart. Unknown reads as no,
-           which is why this runs again once the profile has loaded. */
-        const isSuper = !!me && me.trackerRole === 'super_admin';
-        document.querySelectorAll('[data-role="super_admin"]').forEach((el) => {
-          el.style.display = isSuper ? '' : 'none';
+        wireLockedTiles();
+        document.querySelectorAll('.tiles [data-page]').forEach((el) => {
+          el.style.display = '';
+          const ok = tileAllowed(el, me);
+          el.classList.toggle('is-locked', !ok);
+          if (ok) {
+            el.removeAttribute('aria-disabled');
+            el.removeAttribute('title');
+          } else {
+            el.setAttribute('aria-disabled', 'true');
+            el.title = 'You do not have access to this page';
+          }
         });
       }
 
