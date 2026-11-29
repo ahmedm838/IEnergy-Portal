@@ -127,6 +127,11 @@ export default function MonthlyReport() {
       { header: 'Absence penalties (days)', key: 'absence_penalties_only', numFmt: '#,##0.00', digits: 2 },
       // Penalties entered on the Adjustments page.
       { header: 'Other penalties (days)', key: 'other_penalties', numFmt: '#,##0.00', digits: 2 },
+      // Adjusted days at hours-per-day plus adjusted hours, from the
+      // Adjustments page. These REDUCE Total Deductions.
+      { header: 'Adjusted (hrs)', key: 'adjusted_total_hours', numFmt: '#,##0.00', digits: 2 },
+      // Late hours for the period beyond the grace: max(0, late - grace).
+      { header: 'Late deducted (hrs)', key: 'late_deducted_hours', numFmt: '#,##0.00', digits: 2 },
     ],
     [],
   )
@@ -440,16 +445,32 @@ export default function MonthlyReport() {
                     <Td className="tabular text-right">{num(r.absence_penalties_only)}</Td>
                     <Td className="tabular text-right">{num(r.other_penalties)}</Td>
                     <Td
+                      className="tabular text-right"
+                      title={`${num(r.adjusted_days)} adjusted day(s) × ${
+                        lookups.requiredHoursPerDay
+                      } h + ${num(r.adjusted_hours)} adjusted hour(s) — reduces Total Deductions`}
+                    >
+                      {num(r.adjusted_total_hours)}
+                    </Td>
+                    <Td
+                      className="tabular text-right"
+                      title={`${num(r.late_hours)} h late in total, less the ${
+                        lookups.lateGraceHours
+                      } h grace`}
+                    >
+                      {num(r.late_deducted_hours)}
+                    </Td>
+                    <Td
                       className={`tabular text-right font-semibold ${
                         Number(r.total_deductions) > 0 ? 'text-on-danger' : ''
                       }`}
-                      title={`(${num(r.deducted_days)} deducted day(s) + ${num(
+                      title={`(${num(r.deducted_days)} deducted + ${num(
                         r.absence_penalties_only,
-                      )} absence penalty day(s)) at ${lookups.requiredHoursPerDay} h, plus ${num(
-                        r.deducted_hours,
-                      )} h deducted — other penalties, less adjusted days/hours, plus late beyond ${
-                        lookups.lateGraceHours
-                      } h (${num(r.late_hours)} h late in total)`}
+                      )} absence penalty + ${num(r.other_penalties)} other penalty day(s)) × ${
+                        lookups.requiredHoursPerDay
+                      } h − ${num(r.adjusted_total_hours)} h adjusted + ${num(
+                        r.late_deducted_hours,
+                      )} h late deducted`}
                     >
                       {num(r.total_deductions)}
                     </Td>
@@ -474,10 +495,10 @@ export default function MonthlyReport() {
         days are missing rather than money is owed. Deducted Days = Absence Days + Deducted Leaves.
         Absence Penalties are the absence scale beyond the absent day itself (a first absence of
         the year costs 1.25 days: 1 deducted day + 0.25 penalty). Other Penalties are those entered
-        on the Adjustments page. Total Deductions = (Deducted Days + Absence Penalties) ×{' '}
-        {lookups.requiredHoursPerDay} + Deducted Hours, where Deducted Hours = (Other Penalties ×{' '}
-        {lookups.requiredHoursPerDay}) − (Adjusted Days × {lookups.requiredHoursPerDay}) − Adjusted
-        Hours + any late beyond {lookups.lateGraceHours} h for the period; hover the figure for that
+        on the Adjustments page. Adjusted = Adjusted Days × {lookups.requiredHoursPerDay} + Adjusted
+        Hours. Late Deducted = max(0, late hours for the period − {lookups.lateGraceHours}). Total
+        Deductions = (Deducted Days + Absence Penalties + Other Penalties) ×{' '}
+        {lookups.requiredHoursPerDay} − Adjusted + Late Deducted; hover the figure for that
         breakdown, or open the employee report for the days behind it.
       </p>
     </div>
