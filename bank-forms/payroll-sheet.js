@@ -560,11 +560,15 @@ function taxRow(x){
 }
 
 /* Saved as CSV UTF-8 (with the byte-order mark Excel writes, so Arabic
-   reads correctly). Text fields are quoted; amounts are plain numbers. */
+   reads correctly). Amounts are plain numbers. */
+const csvQuote = t => '"' + t.replace(/"/g, '""') + '"';
+/* Text fields are written as ="value", which Excel opens as a text cell (so
+   1, 21 and long ID numbers are not turned into numbers). */
 const csvCell = (v, text) => {
   const t = v == null ? '' : String(v);
   if (t === '') return '';
-  return text || /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  if (text) return csvQuote('=' + csvQuote(t));
+  return /[",\r\n]/.test(t) ? csvQuote(t) : t;
 };
 function exportTaxes(){
   const rows = payrollRows().slice().sort((a, b) => (Number(b.emp.code) || 0) - (Number(a.emp.code) || 0));
