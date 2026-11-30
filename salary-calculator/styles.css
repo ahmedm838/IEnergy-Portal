@@ -394,3 +394,39 @@ button { padding: 8px 12px; }
 
 /* Formula line under each result: small, quiet, wraps on phones. */
 .kpi .formula { display: block; margin-top: 4px; font-size: 11px; line-height: 1.25; }
+
+/* Optional employee picker (fills the fields, enables the payslip) */
+.employee-box {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: rgba(var(--ink-rgb), 0.03);
+}
+.employee-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) auto; align-items: start; }
+@media (max-width: 760px) {
+  .employee-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.employee-clear button { white-space: nowrap; }
+.picker { position: relative; }
+.picker input { width: 100%; }
+.picker-options {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px);
+  max-height: 300px; overflow: auto; margin: 0; padding: 4px; list-style: none;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 10px 30px var(--shadow);
+}
+.picker-option {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.picker-option small { color: rgba(var(--text-rgb), 0.6); }
+.picker-option small:first-child { min-width: 3.5em; font-variant-numeric: tabular-nums; }
+.picker-option .picker-en { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-option:hover, .picker-option.is-active { background: rgba(var(--ink-rgb), 0.08); }
+.picker-option.is-none { cursor: default; color: rgba(var(--text-rgb), 0.6); }
+.employee-status { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.employee-status.is-ok { color: var(--success-text, #2e7d32); }
+.employee-status.is-warn { color: #b7791f; }
+.employee-status.is-error { color: #c53030; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }

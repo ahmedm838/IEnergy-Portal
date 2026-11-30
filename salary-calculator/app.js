@@ -286,7 +286,14 @@ function computeMonth(p) {
   };
 }
 
-function calculate() {
+// The last successful calculation (inputs + results), for the payslip.
+// Cleared whenever a field changes, so a payslip never prints stale figures.
+let lastCalc = null;
+
+function calculate(opts) {
+  const quiet = !!(opts && opts.quiet);
+  lastCalc = null;
+  updatePrintButton();
   const errs = [];
   const v = (id) => parseNumber($(id).value);
 
@@ -328,22 +335,24 @@ function calculate() {
 
   if (errs.length) {
     clearResults();
+    if (quiet) return null;
     showErrors(errs);
     if (!Number.isFinite(p.basic) || p.basic < 5500) {
       try { $("basicGross").focus(); } catch (_) {}
     } else if (!Number.isFinite(p.insurableBase) || p.insurableBase < INSURABLE_BASE_MIN || p.insurableBase > INSURABLE_BASE_MAX) {
       try { $("insurableBase").focus(); } catch (_) {}
     }
-    return;
+    return null;
   }
 
   const r = computeMonth(p);
 
   if (r.gross < 0) {
     clearResults();
+    if (quiet) return null;
     showErrors(["Gross salary became negative. Please review deducted days and adjustments."]);
     try { $("deductionDays").focus(); } catch (_) {}
-    return;
+    return null;
   }
 
   showErrors([]);
@@ -369,6 +378,10 @@ function calculate() {
   setText("taxesAnnual", fmtEGP(r.taxesAnnual));
   // Employer cost: gross plus the company S.I. share.
   setText("totalCostExcludingTransportation", fmtEGP(r.gross + r.siCompany));
+
+  lastCalc = { p, r };
+  updatePrintButton();
+  return lastCalc;
 }
 
 
@@ -552,6 +565,7 @@ function resetForm() {
 
   showErrors([]);
 
+  if (window.clearPayslipEmployee) window.clearPayslipEmployee();
 }
 
 function siRangeText() {
@@ -664,6 +678,13 @@ function initCalculatorBindings() {
   // Apply thousands separators to all numeric inputs.
   wireThousandsSeparators();
 
+  // Any edit to a calculator field makes the last result stale for the payslip.
+  CALC_FIELD_IDS.forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("input", () => { if (lastCalc) { lastCalc = null; updatePrintButton(); } });
+  });
+  initPayslip();
+
   // S.I. fields go red as soon as they hold a wage outside the range.
   ["insurableBase", "solveInsurableBase"].forEach((id) => {
     const el = $(id);
@@ -693,4 +714,468 @@ function initCalculatorBindings() {
       }
     });
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Optional employee: fill the fields from the database, print payslip */
+/* ------------------------------------------------------------------ */
+
+const CALC_FIELD_IDS = [
+  "basicGross", "insurableBase", "allowances", "incentive", "bonus",
+  "overtimeHours", "deductionDays", "deductionHours", "penaltiesDays",
+  "adjustmentDays", "adjustmentHours", "salaryAdjustment",
+  "medicalInsurance", "advanceLoan"
+];
+
+// Same cycle as the Attendance Tracker: a period runs from the 21st to the 20th.
+const PAYROLL_CYCLE_START_DAY = 21;
+
+const payslip = {
+  employees: [],
+  employee: null,
+  period: null,      // { from, to, label }
+  loadToken: 0,
+};
+
+const foldText = (s) => String(s ?? "")
+  .replace(/[ً-ْـ]/g, "")
+  .replace(/[أإآٱ]/g, "ا")
+  .replace(/ى/g, "ي")
+  .replace(/ة/g, "ه")
+  .replace(/\s+/g, " ")
+  .trim()
+  .toLowerCase();
+
+function isoDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function dmy(iso) {
+  const [y, m, d] = String(iso).split("-");
+  return `${d}-${m}-${y}`;
+}
+
+/** The payroll period `delta` cycles from the one containing today. */
+function payrollPeriodAt(delta) {
+  const now = new Date();
+  const month = now.getMonth() + (now.getDate() >= PAYROLL_CYCLE_START_DAY ? 1 : 0) + delta;
+  const from = new Date(now.getFullYear(), month - 1, PAYROLL_CYCLE_START_DAY);
+  const to = new Date(now.getFullYear(), month, PAYROLL_CYCLE_START_DAY - 1);
+  const label = to.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return { from: isoDate(from), to: isoDate(to), label };
+}
+
+function fillPeriodSelect() {
+  const sel = $("periodSelect");
+  if (!sel) return;
+  sel.innerHTML = "";
+  for (let delta = 0; delta >= -12; delta--) {
+    const per = payrollPeriodAt(delta);
+    const o = document.createElement("option");
+    o.value = `${per.from}|${per.to}`;
+    o.textContent = `${per.label} (${dmy(per.from)} → ${dmy(per.to)})`;
+    o.dataset.label = per.label;
+    sel.appendChild(o);
+  }
+  readPeriod();
+}
+
+function readPeriod() {
+  const sel = $("periodSelect");
+  const opt = sel && sel.selectedOptions[0];
+  if (!opt) { payslip.period = null; return; }
+  const [from, to] = opt.value.split("|");
+  payslip.period = { from, to, label: opt.dataset.label };
+}
+
+function setEmployeeStatus(text, kind) {
+  const box = $("employeeStatus");
+  if (!box) return;
+  box.hidden = !text;
+  box.textContent = text || "";
+  box.className = "employee-status" + (kind ? " is-" + kind : "");
+}
+
+/** Active employees with their department and sector names. */
+async function loadPayslipEmployees() {
+  const hint = $("employeeHint");
+  try {
+    const supabase = await window.IEnergyAuth.getClient();
+    const [emps, deps, secs] = await Promise.all([
+      supabase.from("employees")
+        .select("id, code, name, arabic_name, title, si_no, si_basic_wage, department_id, is_active")
+        .eq("is_active", true)
+        .order("code"),
+      supabase.from("departments").select("id, name, sector_id"),
+      supabase.from("sectors").select("id, name"),
+    ]);
+    if (emps.error) throw emps.error;
+    const sectorName = new Map((secs.data || []).map((s) => [s.id, s.name]));
+    const dept = new Map((deps.data || []).map((d) => [d.id, d]));
+    payslip.employees = (emps.data || []).map((e) => {
+      const d = dept.get(e.department_id);
+      return {
+        ...e,
+        department: d ? d.name : "",
+        sector: d ? (sectorName.get(d.sector_id) || "") : "",
+        _key: foldText(`${e.arabic_name || ""} ${e.name || ""}`),
+      };
+    });
+    if (hint) hint.textContent = `${payslip.employees.length} employees. Fills the fields from the database and the period's attendance; then type the basic salary.`;
+  } catch (err) {
+    payslip.employees = [];
+    if (hint) hint.textContent = "Could not load employees: " + (err && err.message ? err.message : err);
+  }
+}
+window.loadPayslipEmployees = loadPayslipEmployees;
+
+function searchEmployees(term) {
+  const q = foldText(term);
+  const digits = String(term).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, "");
+  if (!q) return payslip.employees;
+  return payslip.employees.filter((e) =>
+    e._key.includes(q) || (digits && String(e.code ?? "").includes(digits)));
+}
+
+function showEmployeeOptions(list) {
+  const ul = $("employeeOptions");
+  const input = $("employeeSearch");
+  ul.innerHTML = "";
+  for (const e of list.slice(0, 50)) {
+    const li = document.createElement("li");
+    li.className = "picker-option";
+    li.setAttribute("role", "option");
+    li.dataset.id = e.id;
+    const code = document.createElement("small");
+    code.textContent = e.code ?? "";
+    const en = document.createElement("span");
+    en.className = "picker-en";
+    en.textContent = e.name || "";
+    const ar = document.createElement("small");
+    ar.dir = "rtl";
+    ar.textContent = e.arabic_name || "";
+    li.append(code, en, ar);
+    li.addEventListener("mousedown", (ev) => { ev.preventDefault(); pickPayslipEmployee(e); });
+    ul.appendChild(li);
+  }
+  if (!list.length) {
+    const li = document.createElement("li");
+    li.className = "picker-option is-none";
+    li.textContent = payslip.employees.length ? "No matches" : "No employees loaded";
+    ul.appendChild(li);
+  }
+  ul.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+}
+
+function hideEmployeeOptions() {
+  $("employeeOptions").hidden = true;
+  $("employeeSearch").setAttribute("aria-expanded", "false");
+}
+
+function pickPayslipEmployee(emp) {
+  $("employeeSearch").value = `${emp.code ?? ""} — ${emp.name || emp.arabic_name || ""}`;
+  hideEmployeeOptions();
+  payslip.employee = emp;
+  $("btnClearEmployee").disabled = false;
+  fillFromEmployee();
+}
+
+function clearPayslipEmployee() {
+  payslip.employee = null;
+  payslip.loadToken++;
+  const input = $("employeeSearch");
+  if (input) input.value = "";
+  const btn = $("btnClearEmployee");
+  if (btn) btn.disabled = true;
+  setEmployeeStatus("");
+  // Other fields edited after the fill (e.g. medical insurance) update
+  // the results too, once the basic salary is there.
+  CALC_FIELD_IDS.filter((id) => id !== "basicGross").forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("blur", () => {
+      if (!payslip.employee || $("btnCalc").disabled) return;
+      if (parseNumber(basic.value) >= 5500) calculate({ quiet: true });
+    });
+  });
+  updatePrintButton();
+}
+window.clearPayslipEmployee = clearPayslipEmployee;
+
+function setField(id, n) {
+  const el = $(id);
+  if (!el) return;
+  el.value = Number.isFinite(n) ? fmtNumber(n, 2) : "";
+}
+
+/**
+ * Fill the calculator from the employee record (S.I. basic wage) and the
+ * Attendance Tracker period report for the chosen period, with the same
+ * figures the period report shows. Basic salary and medical insurance are
+ * not in the database, so they stay for the user to type.
+ */
+async function fillFromEmployee() {
+  const emp = payslip.employee;
+  if (!emp || !payslip.period) return;
+  const token = ++payslip.loadToken;
+  lastCalc = null;
+  updatePrintButton();
+  setEmployeeStatus(`Loading ${payslip.period.label} for ${emp.name || emp.arabic_name}…`, "loading");
+
+  let row = null;
+  try {
+    const supabase = await window.IEnergyAuth.getClient();
+    const { data, error } = await supabase.rpc("report_monthly", {
+      p_from: payslip.period.from,
+      p_to: payslip.period.to,
+      p_meal_rate: null,
+      p_site_id: null,
+    });
+    if (error) throw error;
+    if (token !== payslip.loadToken) return;
+    row = (data || []).find((r) => String(r.employee_id) === String(emp.id)) || null;
+  } catch (err) {
+    if (token !== payslip.loadToken) return;
+    setEmployeeStatus("Could not load the period's attendance: " + (err && err.message ? err.message : err), "error");
+    return;
+  }
+
+  const n = (v) => Number(v || 0);
+  setField("insurableBase", emp.si_basic_wage == null ? NaN : Number(emp.si_basic_wage));
+  setField("allowances", n(row && row.total_allowances));
+  setField("incentive", n(row && row.incentive));
+  setField("bonus", n(row && row.bonus));
+  setField("overtimeHours", n(row && row.overtime));
+  setField("deductionDays", n(row && row.deducted_days));
+  setField("deductionHours", n(row && row.late_hours));
+  setField("penaltiesDays", n(row && row.absence_penalties_only) + n(row && row.other_penalties));
+  setField("adjustmentDays", n(row && row.adjusted_days));
+  setField("adjustmentHours", n(row && row.adjusted_hours));
+  setField("salaryAdjustment", n(row && row.adjustments));
+  setField("advanceLoan", n(row && row.salary_advance));
+  ["insurableBase"].forEach((id) => { const el = $(id); if (el) checkSiField(el); });
+
+  const noWage = emp.si_basic_wage == null;
+  const parts = [];
+  parts.push(row
+    ? `Filled from ${payslip.period.label} attendance and variables.`
+    : `No attendance or variables for ${payslip.period.label}; those fields are set to 0.`);
+  if (noWage) parts.push("No S.I. basic wage on the employee record; type it.");
+  parts.push("Type the basic salary (and medical insurance, if any) to calculate.");
+  setEmployeeStatus(parts.join(" "), row && !noWage ? "ok" : "warn");
+
+  // Calculate straight away if a basic salary is already there.
+  if (parseNumber($("basicGross").value) >= 5500 && !$("btnCalc").disabled) {
+    calculate();
+  } else {
+    clearResults();
+    try { $("basicGross").focus(); } catch (_) {}
+  }
+}
+
+function updatePrintButton() {
+  const btn = $("btnPrintPayslip");
+  if (!btn) return;
+  const ready = !!(payslip.employee && lastCalc);
+  btn.disabled = !ready;
+  btn.title = ready ? "Print the payslip for the selected employee"
+    : (payslip.employee ? "Fill the basic salary and calculate first" : "Select an employee and calculate first");
+}
+
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function payslipHtml() {
+  const emp = payslip.employee;
+  const { p, r } = lastCalc;
+  const per = payslip.period;
+  const money = (x) => (Math.abs(x) < 0.005 ? 0 : x)
+    .toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const line = (label, value, note) =>
+    `<tr><td>${escHtml(label)}${note ? `<span class="note">${escHtml(note)}</span>` : ""}</td><td class="num">${money(value)}</td></tr>`;
+  const total = (label, value) =>
+    `<tr class="total"><td>${escHtml(label)}</td><td class="num">${money(value)}</td></tr>`;
+
+  const earnings = [
+    line("Basic salary", p.basic),
+    line("Allowances", p.allowances),
+    line("Incentive", p.incentive),
+    line("Bonus", p.bonus),
+    line("Overtime", r.overtimeValue, p.overtimeHours ? `${fmtNumber(p.overtimeHours)} h` : ""),
+    line("Total variables", r.totalAdjustments,
+      (p.adjustmentDays || p.adjustmentHours) ? `${fmtNumber(p.adjustmentDays)} d, ${fmtNumber(p.adjustmentHours)} h` : ""),
+    line("Payroll deductions", -r.payrollDeductions, p.deductionDays ? `${fmtNumber(p.deductionDays)} d` : ""),
+    total("Gross salary", r.gross),
+  ].join("");
+
+  const deductions = [
+    line("Employee S.I. share", r.siEmployee, `${fmtNumber(DEFAULT_EMPLOYEE_SI_RATE_PCT)}% of ${fmtNumber(p.insurableBase)}`),
+    line("Taxes", r.taxes),
+    line("Other funds (martyrs' fund)", r.funds),
+    total("Net salary", r.net),
+    line("Other deductions", r.otherDeductions, r.otherDeductionDays ? `${fmtNumber(r.otherDeductionDays)} d` : ""),
+    line("Salary advance", p.advanceLoan),
+    line("Medical insurance", p.medicalInsurance),
+  ].join("");
+
+  const info = [
+    ["Code", emp.code],
+    ["Name", emp.name || emp.arabic_name],
+    ["Title", emp.title],
+    ["Department", emp.department],
+    ["Sector", emp.sector],
+    ["S.I. number", emp.si_no],
+  ].map(([k, v]) => `<div class="info-item"><span>${escHtml(k)}</span><strong>${escHtml(v ?? "") || "—"}</strong></div>`).join("");
+
+  const logo = new URL("../logo.png", location.href).href;
+  const printed = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8" />
+<title>Payslip - ${escHtml(emp.code)} - ${escHtml(emp.name || "")} - ${escHtml(per.label)}</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.45 Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 10px; }
+  header img { height: 46px; }
+  header .title { text-align: right; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
+  header p { margin: 2px 0 0; color: #444; }
+  .info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin: 14px 0; padding: 10px 12px; border: 1px solid #bbb; border-radius: 6px; }
+  .info-item span { display: block; color: #555; font-size: 10.5px; text-transform: uppercase; letter-spacing: .3px; }
+  .info-item strong { font-size: 13px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  h2 { font-size: 13px; margin: 0 0 6px; padding: 5px 8px; background: #eee; border: 1px solid #bbb; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 5px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td .note { display: block; color: #666; font-size: 10.5px; }
+  tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
+  .paid { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 2px solid #111; border-radius: 6px; font-size: 16px; font-weight: 700; }
+  .meta { margin-top: 8px; color: #555; font-size: 10.5px; }
+  .sign { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .sign div { border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
+  footer { margin-top: 18px; color: #777; font-size: 10px; text-align: right; }
+</style></head><body>
+<header>
+  <img src="${escHtml(logo)}" alt="iEnergy" />
+  <div class="title"><h1>PAYSLIP</h1><p>${escHtml(per.label)} &middot; ${escHtml(dmy(per.from))} to ${escHtml(dmy(per.to))}</p></div>
+</header>
+<section class="info">${info}</section>
+<section class="cols">
+  <div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
+  <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
+</section>
+<div class="paid"><span>Paid salary</span><span>${money(r.paid)} EGP</span></div>
+<div class="meta">Day value ${money(r.dayRate)} EGP (basic &divide; 30) &middot; hour ${money(r.hourlyRate)} EGP &middot; S.I. basic wage ${money(p.insurableBase)} EGP</div>
+<div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
+<footer>Printed ${escHtml(printed)}</footer>
+</body></html>`;
+}
+
+function printPayslip() {
+  if (!payslip.employee) return;
+  // Re-run so the payslip always matches what is in the fields now.
+  const res = calculate();
+  if (!res) return;
+  let frame = $("payslipFrame");
+  if (frame) frame.remove();
+  frame = document.createElement("iframe");
+  frame.id = "payslipFrame";
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write(payslipHtml());
+  doc.close();
+  const go = () => {
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) {}
+  };
+  const img = doc.querySelector("img");
+  if (img && !img.complete) {
+    img.addEventListener("load", go, { once: true });
+    img.addEventListener("error", go, { once: true });
+  } else {
+    setTimeout(go, 50);
+  }
+}
+
+let basicCalcTimer = null;
+
+function initPayslip() {
+  fillPeriodSelect();
+  const input = $("employeeSearch");
+  if (!input) return;
+
+  input.addEventListener("input", () => {
+    if (payslip.employee) {
+      payslip.employee = null;
+      payslip.loadToken++;
+      $("btnClearEmployee").disabled = false;
+      setEmployeeStatus("");
+      updatePrintButton();
+    }
+    showEmployeeOptions(searchEmployees(input.value));
+  });
+  input.addEventListener("focus", () => showEmployeeOptions(searchEmployees(payslip.employee ? "" : input.value)));
+  input.addEventListener("blur", () => setTimeout(hideEmployeeOptions, 100));
+  input.addEventListener("keydown", (e) => {
+    const ul = $("employeeOptions");
+    const items = Array.from(ul.querySelectorAll(".picker-option:not(.is-none)"));
+    if (e.key === "Escape") { hideEmployeeOptions(); return; }
+    if (!items.length) return;
+    let i = items.findIndex((li) => li.classList.contains("is-active"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (ul.hidden) showEmployeeOptions(searchEmployees(input.value));
+      i = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items.forEach((li, k) => li.classList.toggle("is-active", k === i));
+      items[i].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const li = items[Math.max(0, i)];
+      const emp = payslip.employees.find((x) => String(x.id) === li.dataset.id);
+      if (emp) pickPayslipEmployee(emp);
+    }
+  });
+
+  $("periodSelect").addEventListener("change", () => {
+    readPeriod();
+    if (payslip.employee) fillFromEmployee();
+  });
+  $("btnClearEmployee").addEventListener("click", clearPayslipEmployee);
+  $("btnPrintPayslip").addEventListener("click", printPayslip);
+
+  // With an employee selected, calculate as soon as the basic salary is
+  // filled: quietly while typing, with any errors once the field is left.
+  const basic = $("basicGross");
+  basic.addEventListener("input", () => {
+    if (!payslip.employee) return;
+    clearTimeout(basicCalcTimer);
+    basicCalcTimer = setTimeout(() => {
+      if ($("btnCalc").disabled) return;
+      if (parseNumber(basic.value) >= 5500) calculate({ quiet: true });
+    }, 450);
+  });
+  basic.addEventListener("blur", () => {
+    if (!payslip.employee) return;
+    clearTimeout(basicCalcTimer);
+    if ($("btnCalc").disabled || String(basic.value).trim() === "") return;
+    calculate();
+  });
+  // Other fields edited after the fill (e.g. medical insurance) update
+  // the results too, once the basic salary is there.
+  CALC_FIELD_IDS.filter((id) => id !== "basicGross").forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("blur", () => {
+      if (!payslip.employee || $("btnCalc").disabled) return;
+      if (parseNumber(basic.value) >= 5500) calculate({ quiet: true });
+    });
+  });
+  updatePrintButton();
 }
