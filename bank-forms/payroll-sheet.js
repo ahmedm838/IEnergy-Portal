@@ -95,6 +95,31 @@ async function loadFallback(supabase, per){
   });
 }
 
+/* People in the salary list who are not active employees in payroll may still
+   have a record (someone who left, or is on a status outside payroll). Their
+   standing details -- Arabic name, ID, mobile, S.I. -- are read from it; the
+   month's attendance is not. */
+async function loadExtras(){
+  if (!state.salaries || !state.portal) return;
+  const known = new Set(state.portal.people.map(e => e.code));
+  const extras = state.extras || (state.extras = {});
+  const codes = [...new Set(state.salaries.map(u => u.code))].filter(c => !known.has(c) && !(c in extras));
+  if (!codes.length) return;
+  try {
+    const supabase = await window.PAYROLL.client();
+    const { data, error } = await supabase.from('employees')
+      .select('code, name, arabic_name, title, si_no, si_basic_wage, si_gross_wage, si_date, si_code, national_id, personal_mobile')
+      .in('code', codes.map(Number));
+    if (error) throw error;
+    const siCodes = [...new Set((data || []).map(e => e.si_code).filter(Boolean))];
+    const titles = siCodes.length ? await supabase.from('si_codes').select('code, title').in('code', siCodes) : { data: [] };
+    const title = new Map((titles.data || []).map(c => [String(c.code), c.title]));
+    codes.forEach(c => { extras[c] = null; });
+    (data || []).forEach(e => { extras[codeKey(e.code)] = portalPerson(Object.assign({}, e, { si_title: title.get(String(e.si_code)) || '' })); });
+    refresh();
+  } catch(e){ /* not readable with this account: the list's own details are used */ }
+}
+
 let loadToken = 0;
 async function loadPortal(){
   const per = currentPeriod(), token = ++loadToken;
@@ -115,6 +140,7 @@ async function loadPortal(){
     } else rows = res.data || [];
     if (token !== loadToken) return;
     state.portal = { period: per, people: rows.map(portalPerson) };
+    loadExtras();
     state.portalNote = note;
     const withReport = state.portal.people.filter(p => p.inReport).length;
     $('portalState').textContent = `${state.portal.people.length} active employees in payroll, ${withReport} with attendance or variables in ${per.label} (${dmy(per.from)} → ${dmy(per.to)}).` + note;
@@ -247,11 +273,15 @@ function build(){
       if (!other){
         // not an active employee: paid on the list's figures alone, with no
         // attendance, variables or insurance from the portal
-        const outsider = Object.assign(blankPerson(up.code), { nameEn: up.nameEn, nameAr: up.nameAr, bank: up.bank, outsider: true });
-        const why = ['Not an active employee in payroll in the portal (no attendance, variables or insurance)'];
+        const record = state.extras && state.extras[up.code];
+        const outsider = Object.assign(blankPerson(up.code), record ? {
+            nameEn: record.nameEn, nameAr: record.nameAr, title: record.title, si: record.si, siBasic: record.siBasic,
+            siGross: record.siGross, siDate: record.siDate, siTitle: record.siTitle, nationalId: record.nationalId, mobile: record.mobile } : {},
+          { nameEn: (record && record.nameEn) || up.nameEn, nameAr: (record && record.nameAr) || up.nameAr, bank: up.bank, outsider: true });
+        const why = [record ? 'Not active in payroll in the portal (details from their record; no attendance or variables)' : 'Not an employee in the portal (no attendance, variables or insurance)'];
         if (!hasAccount(up.bank)) why.push(up.bank ? `Bank account is not valid in the salary list: "${up.bank}"` : 'Bank account is missing in the salary list');
         else if (bankCounts[up.bank] > 1) why.push('Same bank account is used by more than one employee');
-        if (!up.nameAr) why.push('Arabic name is missing in the salary list');
+        if (!outsider.nameAr) why.push('Arabic name is missing in the salary list');
         if (!(up.basic > 0)) why.push('Basic salary is missing');
         mismatch('Salary list', up, why.join('; '), up, outsider);
         continue;
@@ -617,7 +647,12 @@ function refresh(){
   $('results').hidden = !ready;
   $('btnPayroll').disabled = !payrollRows().length;
   $('btnTransfer').disabled = !transferRows().length;
-  if (ready){ renderPayroll(); renderTransfer(); }
+  if (ready){
+    renderPayroll(); renderTransfer();
+    // the payroll table reads right to left: open it at its right edge
+    const wrap = $('tblPayroll').parentElement;
+    if (!wrap.dataset.placed){ wrap.scrollLeft = wrap.scrollWidth; wrap.dataset.placed = '1'; }
+  }
   renderDebit();
 
   const table = $('tblMismatch'); table.replaceChildren();
@@ -679,6 +714,7 @@ async function boot(){
     const people = readSalaries(await readBook(file));
     state.salaries = people; state.upload = { name: file.name, count: people.length }; state.choices = {};
     refresh();
+    loadExtras();
   });
   $('periodSelect').addEventListener('change', loadPortal);
   $('btnReload').addEventListener('click', loadPortal);

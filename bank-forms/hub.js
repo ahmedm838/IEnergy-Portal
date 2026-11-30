@@ -24,6 +24,9 @@ const BANKS = [
   { id:'nbk', short:'NBK', name:'National Bank of Kuwait',       forms:[] },
 ];
 
+const RELEASE = (() => {
+  try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch(e){ return ''; }
+})();
 const banksEl = document.getElementById('banks');
 const formsEl = document.getElementById('forms');
 const formsSection = document.getElementById('formsSection');
@@ -70,7 +73,11 @@ function selectBank(bank){
       const ready = isReady(f);
       const card = el(ready ? 'a' : 'div', 'card' + (ready ? '' : ' empty'));
       // `page` is already the page SIZE on a stamped form, so the link key is pageUrl
-      if(ready) card.href = window.FORM_DEFS[f.id].pageUrl || ('form.html?f=' + encodeURIComponent(f.id));
+      // a page of its own carries this release's version, so a browser never
+      // opens a cached copy that still loads last release's scripts
+      if(ready) card.href = window.FORM_DEFS[f.id].pageUrl
+        ? window.FORM_DEFS[f.id].pageUrl + (RELEASE ? '?v=' + RELEASE : '')
+        : ('form.html?f=' + encodeURIComponent(f.id));
       else card.title = 'Not available yet';
       card.appendChild(el('span','cardName', f.name));
       card.appendChild(el('span','cardDesc', f.desc));
