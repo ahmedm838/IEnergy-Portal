@@ -849,8 +849,11 @@ function fillPageBar(who) {
   line.appendChild(name)
 
 
-  badge.textContent = who.role === 'super_admin' ? 'Super admin' : 'Admin'
-  badge.className = `role-badge ${who.role === 'super_admin' ? 'is-super' : 'is-admin'}`
+  // The role's name from Settings > Roles, kept by the portal in this tab.
+  const key = who.custom_role || who.roleKey || who.role
+  const named = cachedPageAccess()?.roleNames?.[key]
+  badge.textContent = who.role === 'super_admin' ? 'Super admin' : named || (who.role === 'admin' ? 'Admin' : 'User')
+  badge.className = `role-badge ${who.role === 'super_admin' ? 'is-super' : who.role === 'admin' ? 'is-admin' : ''}`
   badge.hidden = false
 }
 
@@ -892,7 +895,7 @@ function cachedProfile() {
     // portal collapses both into "admin" for its own purposes, which is
     // not the question this page asks.
     if (!raw || !raw.id || !raw.trackerRole) return null
-    return { id: raw.id, code: raw.code, name: raw.name, title: raw.title, role: raw.trackerRole, confirmedAt: raw.confirmedAt }
+    return { id: raw.id, code: raw.code, name: raw.name, title: raw.title, role: raw.trackerRole, roleKey: raw.roleKey || raw.trackerRole, confirmedAt: raw.confirmedAt }
   } catch (_) {
     return null
   }
@@ -920,19 +923,40 @@ function cachedPageAccess() {
 async function readPageAccess() {
   const cached = cachedPageAccess()
   if (cached && Date.now() - cached.at < PAGE_ACCESS_FRESH_MS) return cached
-  const { data, error } = await supabase.from('page_access').select('page, role, allowed')
+  const [{ data, error }, ordered] = await Promise.all([
+    supabase.from('page_access').select('page, role, allowed'),
+    supabase.from('page_order').select('page, position, name'),
+  ])
   if (error) return cached
   const map = {}
   for (const row of data || []) (map[row.page] ||= {})[row.role] = !!row.allowed
-  const out = { map, at: Date.now() }
+  const order = {}, names = {}
+  for (const row of (ordered.error ? [] : ordered.data) || []) {
+    order[row.page] = row.position
+    if (row.name && String(row.name).trim()) names[row.page] = String(row.name).trim()
+  }
+  const out = { map, order, names, roleNames: cached?.roleNames, at: Date.now() }
   try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(out)) } catch (_) {}
   return out
 }
-function mayOpen(role, access) {
+/* role is the base role; key is the role as Page access names it (a role
+   made in Settings > Roles, else the base). */
+function mayOpen(role, access, key = role) {
   if (role === 'super_admin') return true
   if (!role || role === 'no_access') return false
   const row = access?.map?.[PAGE]
-  return row && typeof row[role] === 'boolean' ? row[role] : mayEdit(role)
+  return row && typeof row[key] === 'boolean' ? row[key] : mayEdit(role)
+}
+
+/* The name a super admin gave this page in Settings > Page access. */
+function applyPageName(access) {
+  const name = access?.names?.[PAGE]
+  if (!name) return
+  document.querySelectorAll('h1').forEach((h) => {
+    const own = h.dataset.ownName || h.textContent.trim()
+    if (own === 'Employee Database') { h.dataset.ownName = own; h.textContent = name }
+  })
+  document.title = `iEnergy | ${name}`
 }
 
 /* Everything that happens once somebody is known to be allowed in.
@@ -973,7 +997,8 @@ async function start() {
   const known = hasToken ? cachedProfile() : null
   let drawn = false
 
-  if (known && mayOpen(known.role, cachedPageAccess())) {
+  if (known && mayOpen(known.role, cachedPageAccess(), known.roleKey)) {
+    applyPageName(cachedPageAccess())
     openPage(known)
     drawn = true
     // The lists and the totals need no permission beyond the session,
@@ -1000,7 +1025,7 @@ async function start() {
 
   const { data, error } = await supabase
     .from('employees')
-    .select('id, code, name, title, role')
+    .select('id, code, name, title, role, custom_role')
     .eq('auth_user_id', user.id)
     .maybeSingle()
 
@@ -1015,7 +1040,9 @@ async function start() {
   // read them, and the whole file -- national IDs, wages, documents -- is
   // not something to put in front of somebody who has no business editing
   // it. Row level security says the same thing from the other side.
-  if (!mayOpen(data.role, await readPageAccess())) {
+  const access = await readPageAccess()
+  applyPageName(access)
+  if (!mayOpen(data.role, access, data.custom_role || data.role)) {
     showGate(
       `Signed in as ${data.name}, but the Employee Database is not open to your role.`,
     )

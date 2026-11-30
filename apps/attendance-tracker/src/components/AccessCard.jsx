@@ -6,15 +6,27 @@ import { usePendingEdits } from '../lib/usePendingEdits'
 import SaveBar from './SaveBar'
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Td, Th } from './ui'
 
-const ROLES = [
-  ['no_access', 'No access', 'Cannot sign in to anything.'],
-  ['user', 'User', 'Read-only: themselves, and people in their sector at lower levels.'],
-  ['finance', 'Finance', 'Same as User, plus the Bank forms page.'],
-  ['admin', 'Admin', 'Attendance, adjustments, employees and reports.'],
-  ['super_admin', 'Super admin', 'Everything, including this page.'],
-]
+import { SCOPES } from '../lib/roles'
 
-const LABEL = Object.fromEntries(ROLES.map(([value, label]) => [value, label]))
+const SCOPE_LABEL = Object.fromEntries(SCOPES)
+const BUILT_IN_ABOUT = {
+  user: 'Read-only',
+  finance: 'Read-only, plus Bank forms',
+  admin: 'Attendance, adjustments, employees and reports; sees everyone',
+}
+
+/* No access, then the roles from Settings > Roles (built-in ones with
+   their set names, then the ones added there), then Super admin. */
+function roleOptions(roles) {
+  return [
+    ['no_access', 'No access', 'Cannot sign in to anything.'],
+    ...(roles || []).map((r) => [
+      r.key, r.name,
+      `${BUILT_IN_ABOUT[r.key] || 'Read-only'}${r.key === 'admin' ? '' : `; sees ${SCOPE_LABEL[r.scope]?.toLowerCase() || r.scope}`}. Pages: as ticked in Page access.`,
+    ]),
+    ['super_admin', 'Super admin', 'Everything, including this page.'],
+  ]
+}
 
 /**
  * Who may do what.
@@ -34,8 +46,14 @@ const LABEL = Object.fromEntries(ROLES.map(([value, label]) => [value, label]))
  * into an account that can sign in -- so the two belong on one page
  * rather than one here and one on a list of employees.
  */
-export default function AccessCard({ readOnly }) {
-  const { employees, loading, reload } = useEmployees({ activeOnly: false })
+export default function AccessCard({ readOnly, roles }) {
+  const { employees: rawEmployees, loading, reload } = useEmployees({ activeOnly: false })
+  const ROLES = useMemo(() => roleOptions(roles), [roles])
+  const LABEL = useMemo(() => Object.fromEntries(ROLES.map(([value, label]) => [value, label])), [ROLES])
+  // The role as chosen here: a role made in Settings, else the base role.
+  const employees = useMemo(
+    () => rawEmployees.map((e) => ({ ...e, role_key: e.custom_role || e.role })),
+    [rawEmployees])
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
@@ -58,9 +76,9 @@ export default function AccessCard({ readOnly }) {
 
   const counts = useMemo(() => {
     const out = Object.fromEntries(ROLES.map(([value]) => [value, 0]))
-    for (const e of employees) out[e.role] = (out[e.role] ?? 0) + 1
+    for (const e of employees) out[e.role_key] = (out[e.role_key] ?? 0) + 1
     return out
-  }, [employees])
+  }, [employees, ROLES])
 
   /**
    * Save the roles that were changed.
@@ -77,11 +95,11 @@ export default function AccessCard({ readOnly }) {
     if (changes.length === 0) return
 
     const grants = changes.filter(
-      ({ patch }) => patch.role === 'admin' || patch.role === 'super_admin',
+      ({ patch }) => patch.role_key === 'admin' || patch.role_key === 'super_admin',
     )
     if (grants.length > 0) {
-      const lines = grants.map(({ row, patch }) => `  - ${row.name} to ${LABEL[patch.role]}`)
-      const anySuper = grants.some(({ patch }) => patch.role === 'super_admin')
+      const lines = grants.map(({ row, patch }) => `  - ${row.name} to ${LABEL[patch.role_key]}`)
+      const anySuper = grants.some(({ patch }) => patch.role_key === 'super_admin')
       const warning = anySuper
         ? 'A super admin can change every setting here, lock and unlock payroll periods, and grant this role to others.'
         : 'An admin can record attendance and adjustments for everyone and edit employee records.'
@@ -93,12 +111,19 @@ export default function AccessCard({ readOnly }) {
     setNotice(null)
     try {
       for (const { row, patch } of changes) {
-        await run(supabase.from('employees').update({ role: patch.role }).eq('id', row.id))
+        /* A role made in Settings is written as custom_role, and the
+           database puts the account on the read-only base itself; a
+           built-in one clears it. */
+        const k = patch.role_key
+        const builtIn = ['no_access', 'user', 'finance', 'admin', 'super_admin'].includes(k)
+        await run(supabase.from('employees')
+          .update(builtIn ? { role: k, custom_role: null } : { custom_role: k })
+          .eq('id', row.id))
       }
       edits.discard()
       setNotice(
         changes.length === 1
-          ? `${changes[0].row.name} is now ${LABEL[changes[0].patch.role]}.`
+          ? `${changes[0].row.name} is now ${LABEL[changes[0].patch.role_key]}.`
           : `Saved ${changes.length} role changes.`,
       )
       reload()
@@ -162,7 +187,7 @@ export default function AccessCard({ readOnly }) {
 
       <div className="flex flex-wrap gap-2 px-5 pb-3 pt-1">
         {ROLES.map(([value, label]) => (
-          <Badge key={value} tone={value === 'no_access' ? 'slate' : value === 'user' || value === 'finance' ? 'blue' : 'amber'}>
+          <Badge key={value} tone={value === 'no_access' ? 'slate' : value === 'admin' || value === 'super_admin' ? 'amber' : 'blue'}>
             {label}: {counts[value] ?? 0}
           </Badge>
         ))}
@@ -199,12 +224,12 @@ export default function AccessCard({ readOnly }) {
                   </Td>
                   <Td>
                     <Select
-                      value={edits.valueOf(e, 'role')}
+                      value={edits.valueOf(e, 'role_key')}
                       disabled={readOnly || busyId === e.id || saving}
                       className={`py-1 text-sm ${
-                        edits.isEdited(e, 'role') ? 'border-edge-warning' : ''
+                        edits.isEdited(e, 'role_key') ? 'border-edge-warning' : ''
                       }`}
-                      onChange={(event) => edits.stage(e, { role: event.target.value })}
+                      onChange={(event) => edits.stage(e, { role_key: event.target.value })}
                     >
                       {ROLES.map(([value, label]) => (
                         <option key={value} value={value}>

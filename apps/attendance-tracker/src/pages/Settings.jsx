@@ -7,6 +7,8 @@ import LockedPeriods from '../components/LockedPeriods'
 import DepartmentsCard from '../components/DepartmentsCard'
 import AccessCard from '../components/AccessCard'
 import PageAccessCard from '../components/PageAccessCard'
+import RolesCard from '../components/RolesCard'
+import { useRoles } from '../lib/roles'
 import BusRoutesCard from '../components/BusRoutesCard'
 import LevelsCard from '../components/LevelsCard'
 import FinancialGrantsCard from '../components/FinancialGrantsCard'
@@ -57,6 +59,7 @@ const blankType = () => ({
 
 export default function Settings() {
   const lookups = useLookups()
+  const { roles, reload: reloadRoles } = useRoles()
   // Admins may read this page; only a super admin may change it. The RLS
   // policies enforce that regardless, so this is about showing people a
   // disabled control rather than a confusing failure after they click.
@@ -792,9 +795,11 @@ export default function Settings() {
       </TabPanel>
 
       <TabPanel id="access" tab={tab}>
-      <PageAccessCard readOnly={readOnly} />
+      <PageAccessCard readOnly={readOnly} roles={roles} />
 
-      <AccessCard readOnly={readOnly} />
+      <RolesCard readOnly={readOnly} roles={roles} onChanged={reloadRoles} />
+
+      <AccessCard readOnly={readOnly} roles={roles} />
       </TabPanel>
 
       {/* Not gated on readOnly: reading it is exactly what an admin who

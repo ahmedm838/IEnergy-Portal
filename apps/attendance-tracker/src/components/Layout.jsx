@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { ONLY } from '../lib/only'
 import { Badge, Button, cx } from './ui'
+import { pageName, usePageAccess } from '../lib/pageAccess'
+import { useRoles } from '../lib/roles'
 import ThemeToggle from './ThemeToggle'
 import Logo from './Logo'
 import IdleTimeout from './IdleTimeout'
@@ -50,7 +52,17 @@ export default function Layout() {
   /* Opened as Settings, it says Settings. The tile that got you here
      said so, and these settings are the site's rather than this app's,
      so carrying the tracker's name over would misdescribe the page. */
-  const wordmark = ONLY === 'settings' ? 'Settings' : ONLY === 'report' ? 'Monthly Report' : 'Attendance Tracker'
+  // The page's name as set in Settings > Page access, else its own.
+  const access = usePageAccess(!!profile)
+  const { roles } = useRoles()
+  const wordmark = ONLY === 'settings' ? pageName(access, 'settings', 'Settings')
+    : ONLY === 'report' ? pageName(access, 'employee-report', 'Monthly Report')
+    : pageName(access, 'attendance-tracker', 'Attendance Tracker')
+  useEffect(() => { document.title = wordmark }, [wordmark])
+  const roleKey = profile?.custom_role || profile?.role
+  const roleLabel = isSuperAdmin ? 'Super admin'
+    : (roles || []).find((r) => r.key === roleKey)?.name
+      || (isAdmin ? 'Admin' : profile?.role === 'finance' ? 'Finance' : 'User')
 
   /* There is one session for the whole site, so signing out here signs
      you out of the portal and the Employee Database too. The landing
@@ -106,7 +118,7 @@ export default function Layout() {
             </div>
             <span className="hidden min-[400px]:inline-flex">
               <Badge tone={isSuperAdmin ? 'green' : isAdmin ? 'blue' : 'slate'}>
-                {isSuperAdmin ? 'Super admin' : isAdmin ? 'Admin' : profile?.role === 'finance' ? 'Finance' : 'User'}
+                {roleLabel}
               </Badge>
             </span>
             <ThemeToggle />

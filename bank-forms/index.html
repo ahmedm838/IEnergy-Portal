@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="../home.css?v=26" />
   <script src="../theme.js?v=4"></script>
   <script>window.BANK_FORMS_WORKSPACE = true;</script>
-  <script src="workspace.js?v=76"></script>
+  <script src="workspace.js?v=77"></script>
   <style>
     /* The page bar on top, the Bank forms pages filling the rest. */
     html, body { height: 100%; }
@@ -75,7 +75,7 @@
     <iframe id="appFrame" title="Bank forms"></iframe>
   </main>
 
-  <script src="../auth.js?v=19"></script>
+  <script src="../auth.js?v=20"></script>
   <script>
     (function () {
       'use strict';
@@ -94,7 +94,7 @@
         const LABEL = {
           super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access',
         };
-        badge.textContent = LABEL[me.trackerRole] || me.trackerRole || '';
+        badge.textContent = (IEnergyAuth.roleName && IEnergyAuth.roleName(me)) || LABEL[me.trackerRole] || me.trackerRole || '';
         badge.className = 'role-badge' +
           (me.trackerRole === 'super_admin' ? ' is-super'
             : me.trackerRole === 'admin' ? ' is-admin'

@@ -160,7 +160,7 @@ function fillPageBar() {
   who.append(el('span', 'who-name', me.name || ''))
   const LABEL = { super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User' }
   const badge = $('roleBadge')
-  badge.textContent = LABEL[me.trackerRole] || me.trackerRole || ''
+  badge.textContent = (IEnergyAuth.roleName && IEnergyAuth.roleName(me)) || LABEL[me.trackerRole] || me.trackerRole || ''
   badge.className = 'role-badge' + (me.trackerRole === 'super_admin' ? ' is-super' : me.trackerRole === 'admin' ? ' is-admin' : '')
   badge.hidden = false
   const slot = $('themeSlot')

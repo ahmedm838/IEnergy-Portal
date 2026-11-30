@@ -4296,7 +4296,7 @@ function fillPageBar() {
   name.textContent = me.name || ''
   who.appendChild(name)
   const LABEL = { super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User' }
-  badge.textContent = LABEL[me.trackerRole] || me.trackerRole || ''
+  badge.textContent = (IEnergyAuth.roleName && IEnergyAuth.roleName(me)) || LABEL[me.trackerRole] || me.trackerRole || ''
   badge.className = 'role-badge' + (me.trackerRole === 'super_admin' ? ' is-super'
     : me.trackerRole === 'admin' ? ' is-admin' : '')
   badge.hidden = false

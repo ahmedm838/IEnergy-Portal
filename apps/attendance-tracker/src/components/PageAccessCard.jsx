@@ -2,16 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase, run } from '../lib/supabase'
 import { FIXED_PAGES, PAGES, forgetPageAccess, readPageAccess } from '../lib/pageAccess'
 import SaveBar from './SaveBar'
-import { Alert, Badge, Card, CardHeader, Td, Th } from './ui'
-
-/* The roles a super admin chooses for, as the Access card names them.
-   A super admin opens every page and is shown ticked and locked; no
-   access opens none and is not a column at all. */
-const ROLES = [
-  ['user', 'User'],
-  ['finance', 'Finance'],
-  ['admin', 'Admin'],
-]
+import { Alert, Badge, Button, Card, CardHeader, Input, Td, Th } from './ui'
 
 const key = (page, role) => `${page}|${role}`
 
@@ -33,7 +24,15 @@ const ALL = [...PAGES, ...FIXED_PAGES.map((p) => ({ ...p, fixed: true }))]
  * Settings (with the Form Designer in it) stays open to super admins
  * only, so nobody can close the page that sets this.
  */
-export default function PageAccessCard({ readOnly }) {
+export default function PageAccessCard({ readOnly, roles: roleRows }) {
+  /* The roles a super admin chooses for, from Settings > Roles. A super
+     admin opens every page and is shown ticked and locked; no access opens
+     none and is not a column at all. */
+  const ROLES = useMemo(() => (roleRows || []).map((r) => [r.key, r.name, r.built_in]), [roleRows])
+  // Page names: { page: name }, blank meaning the page's own name.
+  const [savedNames, setSavedNames] = useState(null)
+  const [names, setNames] = useState(null)
+  const [editing, setEditing] = useState(null)
   // Ticks: { 'page|role': bool }. Order: the pages, main page order.
   const [saved, setSaved] = useState(null)
   const [draft, setDraft] = useState(null)
@@ -46,9 +45,10 @@ export default function PageAccessCard({ readOnly }) {
   const fromTable = (access) => {
     const out = {}
     for (const { page, defaults } of PAGES) {
-      for (const [role] of ROLES) {
+      for (const [role, , builtIn] of ROLES) {
         const v = access?.map?.[page]?.[role]
-        out[key(page, role)] = typeof v === 'boolean' ? v : defaults.includes(role)
+        // a role made in Settings opens every page until unticked
+        out[key(page, role)] = typeof v === 'boolean' ? v : (builtIn ? defaults.includes(role) : true)
       }
     }
     return out
@@ -68,8 +68,10 @@ export default function PageAccessCard({ readOnly }) {
     const take = (a) => {
       const v = fromTable(a)
       const o = orderFrom(a)
-      setSaved(v); setDraft(v); setSavedOrder(o); setOrder(o)
+      const n = Object.fromEntries(ALL.map((p) => [p.page, a?.names?.[p.page] || '']))
+      setSaved(v); setDraft(v); setSavedOrder(o); setOrder(o); setSavedNames(n); setNames(n)
     }
+    if (!roleRows) return () => { live = false }
     readPageAccess({ force: true })
       .then((a) => { if (live) take(a) })
       .catch((err) => {
@@ -78,14 +80,15 @@ export default function PageAccessCard({ readOnly }) {
         take(null)
       })
     return () => { live = false }
-  }, [])
+  }, [roleRows]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const changed = useMemo(() => {
     if (!saved || !draft || !order || !savedOrder) return 0
     const ticks = Object.keys(draft).filter((k) => draft[k] !== saved[k]).length
     const moved = order.filter((p, i) => savedOrder[i] !== p).length
-    return ticks + moved
-  }, [saved, draft, order, savedOrder])
+    const renamed = names && savedNames ? Object.keys(names).filter((p) => (names[p] || '').trim() !== (savedNames[p] || '')).length : 0
+    return ticks + moved + renamed
+  }, [saved, draft, order, savedOrder, names, savedNames])
 
   const toggle = (page, role) => {
     if (readOnly) return
@@ -118,11 +121,17 @@ export default function PageAccessCard({ readOnly }) {
       const rows = PAGES.flatMap(({ page }) =>
         ROLES.map(([role]) => ({ page, role, allowed: !!draft[key(page, role)] })))
       await run(supabase.from('page_access').upsert(rows, { onConflict: 'page,role' }))
+      const label = (page) => ALL.find((x) => x.page === page)?.label
+      const cleanNames = Object.fromEntries(order.map((page) => {
+        const n = (names[page] || '').trim()
+        return [page, n && n !== label(page) ? n : '']
+      }))
       await run(supabase.from('page_order').upsert(
-        order.map((page, i) => ({ page, position: i + 1 })), { onConflict: 'page' }))
+        order.map((page, i) => ({ page, position: i + 1, name: cleanNames[page] || null })), { onConflict: 'page' }))
       forgetPageAccess()
       setSaved(draft)
       setSavedOrder(order)
+      setSavedNames(cleanNames); setNames(cleanNames); setEditing(null)
       setNotice('Saved. Pages already open pick this up within two minutes; anyone signing in gets it at once.')
     } catch (err) {
       setError(`Not saved: ${err.message || err}`)
@@ -140,7 +149,7 @@ export default function PageAccessCard({ readOnly }) {
     <Card>
       <CardHeader
         title="Page access"
-        subtitle="Which portal pages each role may open, and the order of their tiles on the main page."
+        subtitle="Which portal pages each role may open, the order of their tiles on the main page, and their names."
       />
       <div className="grid gap-4 p-5">
         {error && <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert>}
@@ -175,7 +184,38 @@ export default function PageAccessCard({ readOnly }) {
                             onClick={() => move(page, 1)} aria-label={`Move ${p.label} down`} title="Move down">↓</button>
                         </div>
                       </Td>
-                      <PageName label={p.label} page={page} fixed={p.fixed} />
+                      <Td>
+                        {editing === page ? (
+                          <Input
+                            autoFocus
+                            value={names[page] || ''}
+                            placeholder={p.label}
+                            maxLength={60}
+                            className="max-w-xs py-1 text-sm"
+                            onChange={(e) => { setNotice(null); setNames((n) => ({ ...n, [page]: e.target.value })) }}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setEditing(null) }}
+                            aria-label={`Name of ${p.label}`}
+                          />
+                        ) : (
+                          <div className="font-medium text-ink">
+                            {(names[page] || '').trim() || p.label}{' '}
+                            {(names[page] || '').trim() !== (savedNames[page] || '') && <span className="text-xs text-ink-4">•</span>}{' '}
+                            {p.fixed && <Badge>super admin only</Badge>}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-ink-4">{page}</span>
+                          {(names[page] || '').trim() && (names[page] || '').trim() !== p.label && (
+                            <span className="text-xs text-ink-4">· own name: {p.label}</span>
+                          )}
+                          {!readOnly && (
+                            <Button variant="ghost" size="sm" disabled={busy}
+                              onClick={() => setEditing(editing === page ? null : page)}>
+                              {editing === page ? 'Done' : 'Edit'}
+                            </Button>
+                          )}
+                        </div>
+                      </Td>
                       {ROLES.map(([role, roleLabel]) => {
                         if (p.fixed) {
                           return <Td key={role} className="text-center">{tick(false, { disabled: true, 'aria-label': 'Not available' })}</Td>
@@ -213,23 +253,10 @@ export default function PageAccessCard({ readOnly }) {
           count={changed}
           busy={busy}
           onSave={save}
-          onDiscard={() => { setDraft(saved); setOrder(savedOrder) }}
-          hint="Tick the pages each role may open, set their order, then save."
+          onDiscard={() => { setDraft(saved); setOrder(savedOrder); setNames(savedNames); setEditing(null) }}
+          hint="Tick the pages each role may open, set their order and names, then save."
         />
       )}
     </Card>
-  )
-}
-
-/* The page's name, and under it its ID: the folder it lives in on the
-   portal, which is also how the page_access table names it. */
-function PageName({ label, page, fixed = false }) {
-  return (
-    <Td>
-      <div className="font-medium text-ink">
-        {label} {fixed && <Badge>super admin only</Badge>}
-      </div>
-      <div className="font-mono text-xs text-ink-4">{page}</div>
-    </Td>
   )
 }

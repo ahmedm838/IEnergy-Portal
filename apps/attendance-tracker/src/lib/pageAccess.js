@@ -85,7 +85,7 @@ export async function readPageAccess({ force = false } = {}) {
   if (!force && cached?.order && Date.now() - cached.at < FRESH_MS) return cached
   const [access, ordered] = await Promise.all([
     supabase.from('page_access').select('page, role, allowed'),
-    supabase.from('page_order').select('page, position'),
+    supabase.from('page_order').select('page, position, name'),
   ])
   if (access.error) {
     if (force) throw access.error
@@ -98,13 +98,24 @@ export async function readPageAccess({ force = false } = {}) {
   }
   // The main page's tile order (page_order): page -> position.
   const order = {}
-  for (const row of (ordered.error ? [] : ordered.data) || []) order[row.page] = row.position
-  const out = { map, order, at: Date.now() }
+  // Names a super admin gave the pages (Page access > Edit): page -> name.
+  const names = {}
+  for (const row of (ordered.error ? [] : ordered.data) || []) {
+    order[row.page] = row.position
+    if (row.name && String(row.name).trim()) names[row.page] = String(row.name).trim()
+  }
+  const out = { map, order, names, at: Date.now() }
   try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(out)) } catch (_) {}
   return out
 }
 
-/* true / false from the table, or null when it has no answer. */
+/* A page's name: the one set in Page access, else its own. */
+export function pageName(access, page, fallback) {
+  return access?.names?.[page] || fallback
+}
+
+/* true / false from the table, or null when it has no answer. role is the
+   account's role as Page access names it: its named role, or its base. */
 export function canOpenPage(access, page, role) {
   if (role === 'super_admin') return true
   if (!role || role === 'no_access') return false

@@ -204,7 +204,7 @@
     </div>
   </main>
 
-  <script src="auth.js?v=19"></script>
+  <script src="auth.js?v=20"></script>
   <script src="dashboard.js?v=14"></script>
   <script>
     (function () {
@@ -248,7 +248,8 @@
         const LABEL = {
           super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access',
         };
-        badge.textContent = LABEL[me.trackerRole] || me.trackerRole || '';
+        // a role's name from Settings > Roles, when it has one
+        badge.textContent = (IEnergyAuth.roleName && IEnergyAuth.roleName(me)) || LABEL[me.trackerRole] || me.trackerRole || '';
         badge.className = 'role-badge' +
           (me.trackerRole === 'super_admin' ? ' is-super'
             : me.trackerRole === 'admin' ? ' is-admin'
@@ -326,6 +327,13 @@
         wireLockedTiles();
         document.querySelectorAll('.tiles [data-page]').forEach((el) => {
           el.style.display = '';
+          // The page's name as set in Settings > Page access, else its own.
+          const t = el.querySelector('.tile-title');
+          if (t) {
+            if (!t.dataset.ownName) t.dataset.ownName = t.textContent.trim();
+            const set = IEnergyAuth.pageName && IEnergyAuth.pageName(el.dataset.page);
+            t.textContent = set || t.dataset.ownName;
+          }
           const ok = tileAllowed(el, me);
           el.classList.toggle('is-locked', !ok);
           if (ok) {
@@ -367,7 +375,7 @@
           homeHref: 'index.html',
           onAuthed: function () {
             applyRoleUI();
-            if (IEnergyAuth.loadPageAccess) IEnergyAuth.loadPageAccess().then(applyRoleUI);
+            if (IEnergyAuth.loadPageAccess) IEnergyAuth.loadPageAccess().then(function () { applyRoleUI(); fillPageBar(); });
             fillPageBar();
             const lb = $('logoutBtn');
             if (lb) lb.style.display = '';

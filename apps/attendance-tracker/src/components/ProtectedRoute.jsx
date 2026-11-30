@@ -108,7 +108,8 @@ export default function ProtectedRoute({ children, requireAdmin = false, require
        own row in Page access decides; otherwise the tracker's. */
     const pageKey = ONLY === 'report' ? 'employee-report' : 'attendance-tracker'
     const pageName = ONLY === 'report' ? 'The Monthly Report' : 'The Attendance Tracker'
-    if (canOpenPage(access, pageKey, role) === false) {
+    // Page access is kept per named role: a role made in Settings, else the base.
+    if (canOpenPage(access, pageKey, profile?.custom_role || role) === false) {
       return (
         <Shell>
           <Alert tone="error" title="Not open to your role">

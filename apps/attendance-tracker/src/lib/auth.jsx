@@ -189,7 +189,7 @@ export function AuthProvider({ children }) {
       const { data, error } = await supabase
       .from('employees')
       .select(
-        `id, code, name, title, email, username, role, is_active,
+        `id, code, name, title, email, username, role, custom_role, is_active,
          site_id, department_id,
          has_meal, has_allowance, has_overtime, has_incentive, has_deductions,
          annual_leave_balance, unplanned_leave_balance,

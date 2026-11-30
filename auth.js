@@ -173,9 +173,10 @@
     if (!force && pageAccessFresh()) return pageAccess;
     try {
       const supabase = await getClient();
-      const [access, ordered] = await Promise.all([
+      const [access, ordered, roleRows] = await Promise.all([
         supabase.from('page_access').select('page, role, allowed'),
-        supabase.from('page_order').select('page, position'),
+        supabase.from('page_order').select('page, position, name'),
+        supabase.from('roles').select('key, name'),
       ]);
       if (access.error) throw access.error;
       const map = {};
@@ -186,8 +187,16 @@
       // The tile order: page -> position. Empty when it cannot be read,
       // and the main page keeps its own order.
       const order = {};
-      for (const row of (ordered.error ? [] : ordered.data) || []) order[row.page] = row.position;
-      pageAccess = { map, order, at: Date.now() };
+      // Names a super admin gave pages in Settings > Page access.
+      const names = {};
+      for (const row of (ordered.error ? [] : ordered.data) || []) {
+        order[row.page] = row.position;
+        if (row.name && String(row.name).trim()) names[row.page] = String(row.name).trim();
+      }
+      // Role names from Settings > Roles: key -> name.
+      const roleNames = {};
+      for (const row of (roleRows.error ? [] : roleRows.data) || []) roleNames[row.key] = row.name;
+      pageAccess = { map, order, names, roleNames, at: Date.now() };
       try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(pageAccess)); } catch (_) {}
     } catch (_) {
       /* Kept as it was, stale or not there: the pages' own rules stand in. */
@@ -211,9 +220,45 @@
     if (!page) return null;
     if (trackerRole === 'super_admin') return true;
     if (!trackerRole || trackerRole === 'no_access') return false;
+    /* Page access is kept per named role: a role made in Settings > Roles
+       answers for the signed-in account, else its base role. */
+    const key = (profile && profile.trackerRole === trackerRole && profile.roleKey) || trackerRole;
     const row = pageAccess && pageAccess.map && pageAccess.map[page];
-    if (!row || typeof row[trackerRole] !== 'boolean') return null;
-    return row[trackerRole];
+    if (!row || typeof row[key] !== 'boolean') return null;
+    return row[key];
+  }
+
+  /* A page's name as set in Settings > Page access, or null for its own. */
+  function pageName(page) {
+    return (page && pageAccess && pageAccess.names && pageAccess.names[page]) || null;
+  }
+
+  /* The signed-in account's role name, as Settings > Roles names it. */
+  function roleName(who) {
+    const p = who || profile;
+    if (!p) return '';
+    if (p.trackerRole === 'super_admin') return 'Super admin';
+    if (p.trackerRole === 'no_access') return 'No access';
+    const key = p.roleKey || p.trackerRole;
+    return (pageAccess && pageAccess.roleNames && pageAccess.roleNames[key]) || null;
+  }
+
+  /* Put the page's set name where its own name shows: the browser tab and
+     every heading that reads the same as the page's first heading. */
+  function applyPageName(page) {
+    const name = pageName(page);
+    if (!name) return;
+    const heads = Array.from(document.querySelectorAll('h1'));
+    const first = heads.find((h) => h.dataset.ownName || h.textContent.trim());
+    if (!first) return;
+    const own = first.dataset.ownName || first.textContent.trim();
+    heads.forEach((h) => {
+      const text = h.dataset.ownName || h.textContent.trim();
+      if (text === own) { h.dataset.ownName = own; h.textContent = name; }
+    });
+    if (!document.documentElement.dataset.ownTitle) document.documentElement.dataset.ownTitle = document.title;
+    const t = document.documentElement.dataset.ownTitle;
+    document.title = t.includes(own) ? t.replace(own, name) : name;
   }
 
   // Who is signed in, once we know. Null until then, and null is not the
@@ -256,7 +301,7 @@
 
     const { data, error } = await supabase
       .from('employees')
-      .select('id, code, name, title, role')
+      .select('id, code, name, title, role, custom_role')
       .eq('auth_user_id', user.id)
       .maybeSingle();
 
@@ -272,6 +317,8 @@
       title: data.title,
       email: user.email,
       trackerRole: data.role,
+      // the role as Settings > Roles and Page access name it
+      roleKey: data.custom_role || data.role,
       role: PORTAL_ROLE[data.role] ?? null,
     };
     rememberProfile(profile);
@@ -960,6 +1007,10 @@
     }
 
     function showApp() {
+      if (page) {
+        applyPageName(page);
+        if (!pageAccessFresh()) loadPageAccess().then(() => applyPageName(page));
+      }
       if (authEl) authEl.style.display = 'none';
       if (deniedEl) deniedEl.hidden = true;
       if (appEl) appEl.hidden = false;
@@ -1124,6 +1175,9 @@
     loadPageAccess,
     canOpenPage,
     pageOrder,
+    pageName,
+    roleName,
+    applyPageName,
     forgetPageAccess,
     IDLE_MS,
     // Kept so older pages reading it do not trip over undefined. The
