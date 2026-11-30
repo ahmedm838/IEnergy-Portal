@@ -39,13 +39,13 @@ the new files.
 ## Payroll Transfer
 
 `payroll-sheet.html` builds the payroll sheet, the transfer sheet and the
-payroll debit order on one page. The upload has five columns — Code,
-Name, Basic Salary, Medical Insurance and Union Membership (a form to fill in
-can be downloaded from the page). Net and paid salary round up to the pound.
-Everything else comes from the portal for the chosen
-period (21st to 20th): the employee record (Arabic name, title, S.I. number and
-basic wage, bank account) through the database function
+payroll debit order on one page. The upload has six columns: Code, Name,
+Bank Acc. No., Basic Salary, Medical Insurance and Union Membership (a form to
+fill in can be downloaded from the page). Bank accounts come only from this
+list; the portal does not keep them. Everything else comes from the portal
+for the chosen period (21st to 20th): the employee record (Arabic name, title,
+S.I. number and basic wage) through the database function
 `payroll_transfer_data`, and the Salary Calculator's formulas with the
 Settings page's tax table, S.I. shares, exemption and late grace
-(`payroll-calc.js`). Anything that does not line up is listed as a mismatch
-and left out until it is ticked in.
+(`payroll-calc.js`). Net and paid salary round up to the pound. Anything that
+does not line up is listed as a mismatch and left out until it is ticked in.

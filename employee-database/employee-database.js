@@ -276,8 +276,6 @@ const GROUPS = [
       { key: 'si_code', label: 'S.I. code', type: 'sicode' },
       { key: 'si_basic_wage', label: 'S.I. basic wage', type: 'money', placeholder: moneyRange(WAGE_LIMITS.si_basic_wage) },
       { key: 'si_gross_wage', label: 'S.I. gross wage', type: 'money', placeholder: moneyRange(WAGE_LIMITS.si_gross_wage) },
-      // The salary account the Payroll transfer sheet (Bank forms) pays into.
-      { key: 'bank_account', label: 'Bank account no.', type: 'text', dir: 'ltr', placeholder: 'Salary account number' },
     ],
   },
   {
@@ -352,8 +350,6 @@ const GROUPS = [
  */
 const OPTIONAL = new Set([
   'si_date', 'si_code', 'si_basic_wage', 'si_gross_wage',
-  // Known only once the bank opens the salary account.
-  'bank_account',
   // A company line and a company email are issued, not collected: a new
   // starter has neither on their first day, and the personal mobile is
   // the number that actually reaches them.
@@ -464,22 +460,9 @@ async function loadWageLimits() {
   }
 }
 
-/* The bank account column arrives with a database change. Until it is
-   there the field is hidden and never written, so saving keeps working. */
-let HAS_BANK_ACCOUNT = false
-async function probeBankAccount() {
-  const { error } = await supabase.from('employee_profiles').select('bank_account').limit(1)
-  HAS_BANK_ACCOUNT = !error
-  const el = document.getElementById('f_bank_account')
-  let box = el
-  while (box && box.parentElement && !box.parentElement.classList.contains('db-grid')) box = box.parentElement
-  if (box && box !== el) box.hidden = !HAS_BANK_ACCOUNT
-}
-
 async function loadLookups() {
   let cached = null
   loadWageLimits().catch(() => {})
-  probeBankAccount().catch(() => {})
   try {
     const hit = JSON.parse(sessionStorage.getItem(LOOKUPS_KEY))
     if (hit && Date.now() - hit.at < LOOKUPS_MS) cached = hit.results
@@ -1680,12 +1663,7 @@ function renderForm(employee) {
        job title and the weekend, track two the rest of the title and the
        bus route -- so a width measured for one row was wrong for the
        other. The six columns are equal and the title spans two. */
-    for (const field of group.fields) {
-      const control = fieldControl(field, employee[field.key])
-      // No bank account column yet: the field is not shown at all.
-      if (field.key === 'bank_account' && !HAS_BANK_ACCOUNT) control.hidden = true
-      grid.appendChild(control)
-    }
+    for (const field of group.fields) grid.appendChild(fieldControl(field, employee[field.key]))
     section.appendChild(grid)
     form.appendChild(section)
   }
@@ -2186,7 +2164,6 @@ function exportRow(e) {
     'S.I. title': e.si_title ?? '',
     'S.I. basic wage': asNumber(e.si_basic_wage),
     'S.I. gross wage': asNumber(e.si_gross_wage),
-    'Bank account no.': e.bank_account ?? '',
 
     /* What the monthly report pays */
     ...Object.fromEntries(PAYROLL.map(([key, label]) => [label, yn(e[key])])),
@@ -2548,7 +2525,6 @@ function readForm() {
   for (const key of WRITABLE) {
     const el = $(`f_${key}`)
     if (!el) continue
-    if (key === 'bank_account' && !HAS_BANK_ACCOUNT) continue
     if (el.type === 'checkbox') { out[key] = el.checked; continue }
     // A date box carries the day it means separately from the text that
     // shows it; text that is not a date carries nothing, which validate

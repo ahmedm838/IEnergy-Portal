@@ -1,11 +1,12 @@
 /* Payroll Transfer.
 
-   The upload carries only Code, Name, Basic Salary, Medical Insurance and
-   Union Membership. Everything else comes
+   The upload carries Code, Name, Bank Acc. No., Basic Salary, Medical
+   Insurance and Union Membership. Bank accounts come only from the upload;
+   the portal does not keep them. Everything else comes
    from the portal for the chosen payroll period (21st to 20th, the same cycle
    as the Attendance Tracker):
-     - the employee record: English and Arabic name, title, S.I. number,
-       S.I. basic wage and the bank account;
+     - the employee record: English and Arabic name, title, S.I. number
+       and S.I. basic wage;
      - the Attendance Tracker period report: allowances, incentive, bonus,
        overtime, deducted days, late hours, penalties, variables and salary
        advances;
@@ -62,7 +63,7 @@ function portalPerson(r){
   return {
     id: r.employee_id || r.id, code: codeKey(r.code), nameEn: r.name || '', nameAr: r.arabic_name || '',
     title: r.title || '', si: r.si_no || '', siBasic: r.si_basic_wage == null ? null : Number(r.si_basic_wage),
-    bank: String(r.bank_account || '').trim(), inReport: !!r.in_report,
+    inReport: !!r.in_report,
     allowances: n0(r.total_allowances), incentive: n0(r.incentive), bonus: n0(r.bonus),
     salaryAdjustment: n0(r.adjustments), overtimeHours: n0(r.overtime), lateHours: n0(r.late_hours),
     deductionDays: n0(r.deducted_days), penaltiesDays: n0(r.absence_penalties_only) + n0(r.other_penalties),
@@ -84,7 +85,7 @@ async function loadFallback(supabase, per){
   const byId = new Map((report.data || []).map(r => [String(r.employee_id), r]));
   return (emps.data || []).filter(e => !out.has(e.status_id)).map(e => {
     const r = byId.get(String(e.id));
-    return Object.assign({}, r || {}, e, { employee_id: e.id, in_report: !!r, bank_account: '' });
+    return Object.assign({}, r || {}, e, { employee_id: e.id, in_report: !!r });
   });
 }
 
@@ -104,7 +105,7 @@ async function loadPortal(){
     if (res.error){
       if (!/payroll_transfer_data|PGRST202|42883|does not exist|schema cache/i.test(res.error.message + ' ' + res.error.code)) throw res.error;
       rows = await loadFallback(supabase, per);
-      note = ' The payroll database update is not installed yet, so bank accounts are not available and only the employees you can see are loaded.';
+      note = ' The payroll database update is not installed yet, so only the employees you can see are loaded.';
     } else rows = res.data || [];
     if (token !== loadToken) return;
     state.portal = { period: per, people: rows.map(portalPerson) };
@@ -138,9 +139,9 @@ const UPLOAD_COLUMNS = {
   union: ['Union Membership', 'Union', 'Union Fees', 'اشتراك النقابة', 'النقابة'],
   bank: ['Bank Acc. No.', 'Bank Account', 'Bank Account No.', 'Account Number', 'Account No.', 'رقم الحساب البنكي', 'رقم الحساب'],
 };
-/* The bank account column is optional: the portal's account is used, and a
-   list's account fills in only where the portal has none. */
-const OPTIONAL_UPLOAD = new Set(['bank']);
+/* Medical insurance and union membership may be blank (zero); the bank
+   account is the only place the transfer sheet's account comes from. */
+const OPTIONAL_UPLOAD = new Set();
 /* Medical insurance and union membership may be left blank (zero). A list
    uploaded without those two columns at all is refused, so nobody pays out
    a month with the deductions silently missing. */
@@ -205,7 +206,7 @@ function build(){
     let canPayroll = !!(up && emp && up.basic > 0), gross = null;
     if (canPayroll){ gross = compute(up, emp).r.gross; if (gross < 0) canPayroll = false; }
     const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr;
-    const m = { key, source, code: who.code, name: who.nameEn, bank: emp ? emp.bank : '', reason, canPayroll, canTransfer,
+    const m = { key, source, code: who.code, name: who.nameEn, bank: up ? up.bank : '', reason, canPayroll, canTransfer,
       why: !up ? 'No basic salary in the upload' : !emp ? 'Not an active employee in the portal' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
     state.mismatches.push(m);
     if (canPayroll){
@@ -215,11 +216,9 @@ function build(){
   };
 
   const portal = new Map(state.portal.people.map(e => [e.code, e]));
-  // the account paid into: the portal's, or the list's where the portal has none
-  const listBank = new Map(state.salaries.filter(u => u.bank).map(u => [u.code, u.bank]));
-  const accountOf = (emp, up) => emp.bank || (up && up.bank) || '';
+  // the account paid into comes from the salary list only
   const bankCounts = {};
-  state.portal.people.forEach(e => { const b = accountOf(e, { bank: listBank.get(e.code) }); if (hasAccount(b)) bankCounts[b] = (bankCounts[b] || 0) + 1; });
+  state.salaries.forEach(u => { if (hasAccount(u.bank)) bankCounts[u.bank] = (bankCounts[u.bank] || 0) + 1; });
   const counts = {};
   state.salaries.forEach(u => { counts[u.code] = (counts[u.code] || 0) + 1; });
   const uploadCodes = new Set(state.salaries.map(u => u.code));
@@ -248,9 +247,8 @@ function build(){
     }
     if (emp.siBasic == null || !(emp.siBasic > 0)) reasons.push('S.I. basic wage is missing in the portal (no insurance is taken)');
     else if (emp.siBasic < settings.siMin || emp.siBasic > settings.siMax) reasons.push(`S.I. basic wage ${emp.siBasic.toLocaleString('en-US')} is outside the Settings range ${settings.siMin.toLocaleString('en-US')} – ${settings.siMax.toLocaleString('en-US')}`);
-    if (emp.bank && up.bank && emp.bank !== up.bank) reasons.push(`Bank account is different: portal ${emp.bank}, salary list ${up.bank}`);
-    if (!emp.bank && up.bank) emp = Object.assign({}, emp, { bank: up.bank, bankFromList: true });
-    if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid${emp.bankFromList ? ' in the salary list' : ' in the portal'}: "${emp.bank}"` : 'Bank account is missing in the portal and the salary list');
+    emp = Object.assign({}, emp, { bank: up.bank });
+    if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid in the salary list: "${emp.bank}"` : 'Bank account is missing in the salary list');
     else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee');
     if (!emp.nameAr) reasons.push('Arabic name is missing in the portal');
     if (!emp.inReport) reasons.push(`No attendance or variables in ${state.portal.period.label}`);
@@ -445,7 +443,7 @@ function exportTemplate(){
   const aoa = [heads];
   for (const e of people){
     const u = before.get(e.code);
-    aoa.push([Number(e.code), e.nameEn, e.bank || (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
+    aoa.push([Number(e.code), e.nameEn, (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
@@ -591,7 +589,7 @@ function refresh(){
     const tr = el('tr'), picked = state.choices[row.key] || { payroll: false, transfer: false };
     for (const [kind, allowed, why] of [
       ['payroll', row.canPayroll, row.why],
-      ['transfer', row.canTransfer, row.canPayroll ? 'No valid bank account or Arabic name in the portal' : row.why]]){
+      ['transfer', row.canTransfer, row.canPayroll ? 'No valid bank account in the salary list, or no Arabic name in the portal' : row.why]]){
       const td = el('td', 'pick'), box = el('input');
       box.type = 'checkbox'; box.checked = allowed && !!picked[kind]; box.disabled = !allowed;
       box.setAttribute('aria-label', (kind === 'payroll' ? 'Add to payroll sheet: ' : 'Add to transfer sheet: ') + (row.name || row.code));
