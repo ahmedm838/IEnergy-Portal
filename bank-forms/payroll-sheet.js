@@ -371,6 +371,15 @@ function styleExport(ws, rowCount, columnCount, headerRows, centered){
   ws['!rows']=Array.from({length:rowCount},(_,r)=>({hpt:18}));
 }
 
+/* Totals-row cells as live formulas. The range ends at INDEX(col:col,ROW()-1), the row just above
+   the total, so rows inserted or deleted anywhere (even right above the total) stay counted.
+   The computed value is kept as the cached result so the sheet shows numbers before recalculation. */
+function totalCell(ws, r, c, firstDataRow, fn, cached, sourceCol = c){
+  const col = XLSX.utils.encode_col(sourceCol);
+  const address = XLSX.utils.encode_cell({r, c});
+  ws[address] = { t:'n', v:cached, f:`${fn}(${col}${firstDataRow}:INDEX(${col}:${col},ROW()-1))` };
+}
+
 function exportPayroll(){
   const rows = payrollRows();
   const aoa = [
@@ -393,6 +402,11 @@ function exportPayroll(){
   aoa.push(foot);
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const totalRow = aoa.length - 1;   // data starts on Excel row 3 (two heading rows)
+  PAYROLL_COLS.forEach(([, , , kind], i) => {
+    if (i === 2) totalCell(ws, totalRow, i, 3, 'COUNTA', rows.length, 0);        // number of employees = codes in column A
+    else if (kind === 'num' && SUMMED.has(i)) totalCell(ws, totalRow, i, 3, 'SUM', foot[i]);
+  });
   for(let row=2;row<aoa.length;row++) PAYROLL_COLS.forEach((col,index)=>{
     const cell=ws[XLSX.utils.encode_cell({r:row,c:index})];
     if(col[3]==='num' && cell && cell.t==='n')cell.z=WHOLE_COLUMNS.has(col[1])?'#,##0':'#,##0.00';
@@ -412,6 +426,9 @@ function exportTransfer(){
   aoa.push(['', rows.length, 'Total', Number(rows.reduce((s, r) => s + r.salary, 0).toFixed(2))]);
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const totalRow = aoa.length - 1;   // data starts on Excel row 2
+  totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);                     // number of employees (names)
+  totalCell(ws, totalRow, 3, 2, 'SUM', aoa[totalRow][3]);                   // total salary
   for(let row=1;row<aoa.length;row++){const cell=ws['D'+(row+1)];if(cell && cell.t==='n')cell.z='#,##0';}
   styleExport(ws, aoa.length, 4, 1, [0,1,2]);
   ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 14 }];
