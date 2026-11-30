@@ -15,6 +15,7 @@ create or replace function public.payroll_transfer_data(p_from date, p_to date)
  returns table(
    employee_id uuid, code integer, name text, arabic_name text, title text,
    si_no text, si_basic_wage numeric, si_gross_wage numeric,
+   si_date date, si_title text, national_id text, personal_mobile text,
    in_report boolean,
    total_allowances numeric, incentive numeric, bonus numeric, adjustments numeric,
    overtime numeric, late_hours numeric, deducted_days numeric,
@@ -31,6 +32,7 @@ begin
   return query
   select e.id, e.code, e.name, e.arabic_name, e.title,
          e.si_no, e.si_basic_wage, e.si_gross_wage,
+         e.si_date, sc.title, e.national_id, e.personal_mobile,
          r.employee_id is not null,
          coalesce(r.total_allowances, 0), coalesce(r.incentive, 0), coalesce(r.bonus, 0),
          coalesce(r.adjustments, 0), coalesce(r.overtime, 0), coalesce(r.late_hours, 0),
@@ -39,6 +41,7 @@ begin
          coalesce(r.adjusted_hours, 0), coalesce(r.salary_advance, 0)
     from employees e
     left join employee_statuses st on st.id = e.status_id
+    left join si_codes sc on sc.code = e.si_code
     left join report_monthly(p_from, p_to, null, null) r on r.employee_id = e.id
    where e.is_active and coalesce(st.in_payroll, true)
    order by e.code;

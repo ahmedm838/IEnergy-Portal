@@ -63,6 +63,8 @@ function portalPerson(r){
   return {
     id: r.employee_id || r.id, code: codeKey(r.code), nameEn: r.name || '', nameAr: r.arabic_name || '',
     title: r.title || '', si: r.si_no || '', siBasic: r.si_basic_wage == null ? null : Number(r.si_basic_wage),
+    siGross: r.si_gross_wage == null ? null : Number(r.si_gross_wage), siDate: r.si_date || '', siTitle: r.si_title || '',
+    nationalId: r.national_id || '', mobile: r.personal_mobile || '',
     inReport: !!r.in_report,
     allowances: n0(r.total_allowances), incentive: n0(r.incentive), bonus: n0(r.bonus),
     salaryAdjustment: n0(r.adjustments), overtimeHours: n0(r.overtime), lateHours: n0(r.late_hours),
@@ -74,18 +76,20 @@ function portalPerson(r){
 /* Until the payroll_transfer_data database function is in place, an admin
    or super admin can still load what their own rights let them read. */
 async function loadFallback(supabase, per){
-  const [emps, statuses, report] = await Promise.all([
-    supabase.from('employees').select('id, code, name, arabic_name, title, si_no, si_basic_wage, status_id, is_active').eq('is_active', true).order('code'),
+  const [emps, statuses, report, siCodes] = await Promise.all([
+    supabase.from('employees').select('id, code, name, arabic_name, title, si_no, si_basic_wage, si_gross_wage, si_date, si_code, national_id, personal_mobile, status_id, is_active').eq('is_active', true).order('code'),
     supabase.from('employee_statuses').select('id, in_payroll'),
     supabase.rpc('report_monthly', { p_from: per.from, p_to: per.to, p_meal_rate: null, p_site_id: null }),
+    supabase.from('si_codes').select('code, title'),
   ]);
   if (emps.error) throw emps.error;
   if (report.error) throw report.error;
   const out = new Map((statuses.data || []).filter(s => s.in_payroll === false).map(s => [s.id, true]));
   const byId = new Map((report.data || []).map(r => [String(r.employee_id), r]));
+  const siTitle = new Map((siCodes.data || []).map(c => [String(c.code), c.title]));
   return (emps.data || []).filter(e => !out.has(e.status_id)).map(e => {
     const r = byId.get(String(e.id));
-    return Object.assign({}, r || {}, e, { employee_id: e.id, in_report: !!r });
+    return Object.assign({}, r || {}, e, { employee_id: e.id, in_report: !!r, si_title: siTitle.get(String(e.si_code)) || '' });
   });
 }
 
@@ -134,17 +138,18 @@ const label = v => String(v || '').toLowerCase().replace(/[^a-z0-9ء-ي]/g, '');
 const UPLOAD_COLUMNS = {
   code:  ['Code', 'Employee Code', 'الكود', 'كود'],
   name:  ['Name', 'Employee Name', 'English Name', 'الاسم', 'الاسم بالكامل'],
+  nameAr: ['Arabic Name', 'Name (Arabic)', 'الاسم بالعربي', 'الاسم بالعربية'],
   basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
   medical: ['Medical Insurance', 'Medical', 'التأمين الطبي', 'التأمين الطبي الخاص'],
   union: ['Union Membership', 'Union', 'Union Fees', 'اشتراك النقابة', 'النقابة'],
   bank: ['Bank Acc. No.', 'Bank Account', 'Bank Account No.', 'Account Number', 'Account No.', 'رقم الحساب البنكي', 'رقم الحساب'],
 };
-/* Medical insurance and union membership may be blank (zero); the bank
-   account is the only place the transfer sheet's account comes from. */
-const OPTIONAL_UPLOAD = new Set();
-/* Medical insurance and union membership may be left blank (zero). A list
-   uploaded without those two columns at all is refused, so nobody pays out
-   a month with the deductions silently missing. */
+/* Medical insurance and union membership may be blank (zero), but a list
+   without those columns at all is refused, so nobody pays out a month with
+   the deductions silently missing. The bank account is the only place the
+   transfer sheet's account comes from. The Arabic name column is optional:
+   it names someone the portal does not have, or lacks an Arabic name for. */
+const OPTIONAL_UPLOAD = new Set(['nameAr']);
 function readSalaries(wb){
   let found = null;
   for (const sheet of wb.SheetNames){
@@ -165,7 +170,8 @@ function readSalaries(wb){
   for (const r of rows.slice(head + 1)){
     const code = codeKey(r[col.code]);
     if (!/^\d+$/.test(code)) continue;          // totals and blank rows
-    people.push({ code, nameEn: String(r[col.name] ?? '').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
+    people.push({ code, nameEn: String(r[col.name] ?? '').trim(),
+      nameAr: col.nameAr === -1 ? '' : String(r[col.nameAr] ?? '').replace(/\s+/g, ' ').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
       medicalRaw: r[col.medical], medical: num(r[col.medical]), unionRaw: r[col.union], union: num(r[col.union]),
       bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
   }
@@ -177,6 +183,10 @@ function readSalaries(wb){
 /* A usable bank account has at least one non-zero digit. */
 const hasAccount = bank => /[1-9١-٩]/.test(String(bank || ''));
 const MIN_BASIC = 5500;
+const blankPerson = code => ({ id: null, code, nameEn: '', nameAr: '', title: '', si: '', siBasic: null, siGross: null,
+  siDate: '', siTitle: '', nationalId: '', mobile: '', inReport: false, allowances: 0, incentive: 0, bonus: 0,
+  salaryAdjustment: 0, overtimeHours: 0, lateHours: 0, deductionDays: 0, penaltiesDays: 0, adjustmentDays: 0,
+  adjustmentHours: 0, advance: 0 });
 const notNumber = raw => { const t = String(raw ?? '').replace(/,/g, '').trim(); return t !== '' && t !== '-' && !isFinite(Number(t)); };
 
 function compute(up, emp){
@@ -207,7 +217,7 @@ function build(){
     if (canPayroll){ gross = compute(up, emp).r.gross; if (gross < 0) canPayroll = false; }
     const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr;
     const m = { key, source, code: who.code, name: who.nameEn, bank: up ? up.bank : '', reason, canPayroll, canTransfer,
-      why: !up ? 'No basic salary in the upload' : !emp ? 'Not an active employee in the portal' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
+      why: !up ? 'No basic salary in the upload' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
     state.mismatches.push(m);
     if (canPayroll){
       const c = choice(key), inPayroll = !!c.payroll, inTransfer = !!c.transfer && canTransfer;
@@ -232,7 +242,18 @@ function build(){
     const reasons = [];
     if (!emp){
       const other = unmatched.find(e => !claimed.has(e.code) && e.nameEn && clean(e.nameEn) === clean(up.nameEn));
-      if (!other){ mismatch('Salary list', up, 'Not an active employee in payroll in the portal', up, null); continue; }
+      if (!other){
+        // not an active employee: paid on the list's figures alone, with no
+        // attendance, variables or insurance from the portal
+        const outsider = Object.assign(blankPerson(up.code), { nameEn: up.nameEn, nameAr: up.nameAr, bank: up.bank, outsider: true });
+        const why = ['Not an active employee in payroll in the portal (no attendance, variables or insurance)'];
+        if (!hasAccount(up.bank)) why.push(up.bank ? `Bank account is not valid in the salary list: "${up.bank}"` : 'Bank account is missing in the salary list');
+        else if (bankCounts[up.bank] > 1) why.push('Same bank account is used by more than one employee');
+        if (!up.nameAr) why.push('Arabic name is missing in the salary list');
+        if (!(up.basic > 0)) why.push('Basic salary is missing');
+        mismatch('Salary list', up, why.join('; '), up, outsider);
+        continue;
+      }
       claimed.add(other.code);
       emp = other;
       reasons.push(`Code is different: portal ${other.code}, salary list ${up.code}`);
@@ -247,10 +268,10 @@ function build(){
     }
     if (emp.siBasic == null || !(emp.siBasic > 0)) reasons.push('S.I. basic wage is missing in the portal (no insurance is taken)');
     else if (emp.siBasic < settings.siMin || emp.siBasic > settings.siMax) reasons.push(`S.I. basic wage ${emp.siBasic.toLocaleString('en-US')} is outside the Settings range ${settings.siMin.toLocaleString('en-US')} – ${settings.siMax.toLocaleString('en-US')}`);
-    emp = Object.assign({}, emp, { bank: up.bank });
+    emp = Object.assign({}, emp, { bank: up.bank, nameAr: emp.nameAr || up.nameAr });
     if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid in the salary list: "${emp.bank}"` : 'Bank account is missing in the salary list');
     else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee');
-    if (!emp.nameAr) reasons.push('Arabic name is missing in the portal');
+    if (!emp.nameAr) reasons.push('Arabic name is missing in the portal and the salary list');
     if (!emp.inReport) reasons.push(`No attendance or variables in ${state.portal.period.label}`);
     if (up.basic > 0 && compute(up, emp).r.gross < 0) reasons.push('Gross salary is negative');
     if (reasons.length){ mismatch('Portal & salary list', emp, reasons.join('; '), up, emp); continue; }
@@ -266,12 +287,24 @@ function build(){
 const payrollRows = () => state.rows.filter(r => r.inPayroll);
 
 /* ---------- tables: what is shown is what is exported ---------- */
+const siDateText = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso)) ? String(iso).slice(0, 10).split('-').reverse().join('/') : (iso || '');
 const PAYROLL_COLS = [
+  // first, in the order asked for
   ['الكود', 'Code',                         x => x.emp.code,           'text'],
-  ['الاسم بالكامل', 'Employee Name',        x => x.emp.nameEn,         'text'],
   ['الاسم بالعربي', 'Arabic Name',          x => x.emp.nameAr,         'ar'],
-  ['الوظيفة', 'Title',                      x => x.emp.title,          'text'],
+  ['الرقم القومي', 'ID No.',                x => x.emp.nationalId,     'text'],
+  ['رقم الموبايل', 'Mobile No.',            x => x.emp.mobile,         'text'],
+  ['المسمى التأميني', 'S.I. Title',         x => x.emp.siTitle,        'ar'],
   ['الرقم التأميني', 'S.I. No.',            x => x.emp.si,             'text'],
+  ['تاريخ التأمين', 'S.I. Date',            x => siDateText(x.emp.siDate), 'text'],
+  ['الأجر الشامل التأميني', 'S.I. Gross Wage', x => x.emp.siGross || 0, 'num'],
+  ['البدلات التأمينية', 'S.I. Allowances (S.I. Gross − S.I. Basic)', x => (x.emp.siGross || 0) - (x.emp.siBasic || 0), 'num'],
+  ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
+  ['إجمالي البدلات والتسويات بعد الخصم', 'Total Allowances + Adjustments − Payroll Deductions',
+                                            x => x.r.totalAdditions + x.r.totalVariables - x.r.payrollDeductions, 'num'],
+  // then the rest of the payroll
+  ['الاسم بالكامل', 'Employee Name',        x => x.emp.nameEn,         'text'],
+  ['الوظيفة', 'Title',                      x => x.emp.title,          'text'],
   ['رقم الحساب البنكي', 'Bank Acc. No.',    x => x.emp.bank,           'text'],
   ['الأجر الأساسي', 'Basic Salary',         x => x.p.basic,            'num'],
   ['أجر الاشتراك التأميني', 'S.I. Basic Wage', x => x.p.insurableBase, 'num'],
@@ -287,7 +320,6 @@ const PAYROLL_COLS = [
   ['إجمالي المتغيرات', 'Total Variables',   x => x.r.totalVariables,   'num'],
   ['أيام الخصم', 'Deducted Days',           x => x.p.deductionDays,    'qty'],
   ['خصومات الراتب', 'Payroll Deductions',   x => x.r.payrollDeductions,'num'],
-  ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
   ['حصة الموظف في التأمينات', 'S.I. Emp. Share', x => x.r.siEmployee, 'num'],
   ['حصة الشركة في التأمينات', 'S.I. Com. Share', x => x.r.siCompany,  'num'],
   ['الراتب الخاضع للضريبة', 'Taxable Salary', x => x.r.taxable,        'num'],
@@ -407,8 +439,10 @@ function exportPayroll(){
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
     if (cell && cell.t === 'n' && NUMERIC(c[3]) && !(row === totalRow && i === 2)) cell.z = c[3] === 'num' ? '#,##0.00' : 'General';
   });
-  styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, [0, 4, 5]);
-  ws['!cols'] = PAYROLL_COLS.map((c, i) => ({ wch: i === 1 || i === 2 ? 28 : i === 3 ? 24 : 14 }));
+  const centred = ['Code', 'ID No.', 'Mobile No.', 'S.I. No.', 'S.I. Date', 'Bank Acc. No.'];
+  styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, PAYROLL_COLS.map((c, i) => centred.includes(c[1]) ? i : -1).filter(i => i >= 0));
+  const wide = { 'Arabic Name': 30, 'Employee Name': 28, 'Title': 24, 'S.I. Title': 24, 'ID No.': 17, 'Mobile No.': 15, 'Bank Acc. No.': 20 };
+  ws['!cols'] = PAYROLL_COLS.map(c => ({ wch: wide[c[1]] || (c[1].length > 20 ? 22 : 14) }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
   XLSX.writeFile(wb, `Payroll Sheet - ${monthLabel()}.xlsx`);
@@ -437,28 +471,28 @@ function exportTransfer(){
    in payroll for the period, ready to fill in. Whatever was uploaded already
    is carried over, so only the changes need typing. */
 function exportTemplate(){
-  const heads = ['Code', 'Name', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
+  const heads = ['Code', 'Name', 'Arabic Name', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
   const before = new Map((state.salaries || []).map(u => [u.code, u]));
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
     const u = before.get(e.code);
-    aoa.push([Number(e.code), e.nameEn, (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
+    aoa.push([Number(e.code), e.nameEn, e.nameAr || (u && u.nameAr) || '', (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
     const address = XLSX.utils.encode_cell({ r, c });
     const cell = ws[address] || (ws[address] = { t: 's', v: '' });
-    if (r && c >= 3) cell.z = '#,##0.00';
-    if (r && c === 2){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }   // as text: long account numbers keep every digit
+    if (r && c >= 4) cell.z = '#,##0.00';
+    if (r && c === 3){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }   // as text: long account numbers keep every digit
     cell.s = {
       font: { name: 'Arial', sz: 11, bold: r === 0, color: { rgb: r === 0 ? 'FFFFFF' : '1A2233' } },
-      alignment: { horizontal: r === 0 || c === 0 || c === 2 ? 'center' : c >= 3 ? 'right' : 'left', vertical: 'center' },
-      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : c >= 3 ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
+      alignment: { horizontal: r === 0 || c === 0 || c === 3 ? 'center' : c >= 4 ? 'right' : c === 2 ? 'right' : 'left', vertical: 'center' },
+      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : c >= 4 ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
