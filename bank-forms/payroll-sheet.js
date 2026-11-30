@@ -542,7 +542,7 @@ function taxRow(x){
     EI055: TAX_BRANCH,
     EI060: 1,
     EI130: 30,
-    EI070: insured ? 1 : '',
+    EI070: insured ? 1 : 21,   // 21: not insured
     EI075: insured ? taxNumber(x.emp.si) : '',
     EI080: insured ? taxDate(x.emp.siDate) : '',
     EI100: round2(insured ? siGross : 0),
