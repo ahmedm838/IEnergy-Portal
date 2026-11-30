@@ -821,27 +821,43 @@ body.home .container > .section { margin-top: 0; }
   outline-offset: 2px;
 }
 
-/* The period picker sits in the same row as the totals, as the first
-   card, with From over To to keep it narrow. */
-.dash-top-row { display: flex; align-items: stretch; gap: 10px; }
-.dash-top-row .dash-stats { flex: 1; min-width: 0; margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+/* One row of ten equal columns: the eight totals take one each and the
+   period picker, at the end, takes two. subgrid lines the totals up on
+   the same columns so every card is the same width. */
+.dash-top-row {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.dash-top-row .dash-stats {
+  grid-column: 1 / 9;
+  grid-template-columns: subgrid;
+  margin-top: 0;
+}
 .dash-period-card {
-  flex-shrink: 0;
+  grid-column: 9 / 11;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--fill-1);
-  padding: 10px 10px;
+  padding: 10px 12px;
 }
-.dash-period-controls { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.dash-period-controls .btn { flex-shrink: 0; padding: 4px 9px; }
-.dash-period-dates { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dash-period-line { display: flex; gap: 6px; justify-content: space-between; }
-.dash-period-label { color: var(--muted); font-size: 11px; font-weight: 600; }
+.dash-period-controls { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.dash-period-controls .btn { flex-shrink: 0; padding: 6px 12px; font-size: 16px; }
+.dash-period-dates { display: flex; flex-direction: column; gap: 4px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-period-line { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
+.dash-period-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+@media (max-width: 900px) {
+  .dash-top-row { display: flex; flex-direction: column; }
+  .dash-top-row .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dash-period-card { order: -1; }
+}
 @media (max-width: 560px) {
-  .dash-top-row { flex-direction: column; }
-  .dash-period-controls { justify-content: space-between; }
   .dash-top-row .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
 
 /* ---------------------------------------------------------------------
    The temporary-password panel. Covers the page rather than sitting in
