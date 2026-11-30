@@ -136,7 +136,11 @@ const UPLOAD_COLUMNS = {
   basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
   medical: ['Medical Insurance', 'Medical', 'التأمين الطبي', 'التأمين الطبي الخاص'],
   union: ['Union Membership', 'Union', 'Union Fees', 'اشتراك النقابة', 'النقابة'],
+  bank: ['Bank Acc. No.', 'Bank Account', 'Bank Account No.', 'Account Number', 'Account No.', 'رقم الحساب البنكي', 'رقم الحساب'],
 };
+/* The bank account column is optional: the portal's account is used, and a
+   list's account fills in only where the portal has none. */
+const OPTIONAL_UPLOAD = new Set(['bank']);
 /* Medical insurance and union membership may be left blank (zero). A list
    uploaded without those two columns at all is refused, so nobody pays out
    a month with the deductions silently missing. */
@@ -154,14 +158,15 @@ function readSalaries(wb){
   const { rows, head } = found, labels = rows[head].map(label), col = {};
   for (const [key, names] of Object.entries(UPLOAD_COLUMNS)){
     col[key] = labels.findIndex(l => names.some(n => label(n) === l));
-    if (col[key] === -1) throw new Error('The salary list is missing column: ' + names[0]);
+    if (col[key] === -1 && !OPTIONAL_UPLOAD.has(key)) throw new Error('The salary list is missing column: ' + names[0]);
   }
   const people = [];
   for (const r of rows.slice(head + 1)){
     const code = codeKey(r[col.code]);
     if (!/^\d+$/.test(code)) continue;          // totals and blank rows
     people.push({ code, nameEn: String(r[col.name] ?? '').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
-      medicalRaw: r[col.medical], medical: num(r[col.medical]), unionRaw: r[col.union], union: num(r[col.union]), seq: people.length });
+      medicalRaw: r[col.medical], medical: num(r[col.medical]), unionRaw: r[col.union], union: num(r[col.union]),
+      bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
   }
   if (!people.length) throw new Error('No employee rows were found in the salary list.');
   return people;
@@ -210,8 +215,11 @@ function build(){
   };
 
   const portal = new Map(state.portal.people.map(e => [e.code, e]));
+  // the account paid into: the portal's, or the list's where the portal has none
+  const listBank = new Map(state.salaries.filter(u => u.bank).map(u => [u.code, u.bank]));
+  const accountOf = (emp, up) => emp.bank || (up && up.bank) || '';
   const bankCounts = {};
-  state.portal.people.forEach(e => { if (hasAccount(e.bank)) bankCounts[e.bank] = (bankCounts[e.bank] || 0) + 1; });
+  state.portal.people.forEach(e => { const b = accountOf(e, { bank: listBank.get(e.code) }); if (hasAccount(b)) bankCounts[b] = (bankCounts[b] || 0) + 1; });
   const counts = {};
   state.salaries.forEach(u => { counts[u.code] = (counts[u.code] || 0) + 1; });
   const uploadCodes = new Set(state.salaries.map(u => u.code));
@@ -240,8 +248,10 @@ function build(){
     }
     if (emp.siBasic == null || !(emp.siBasic > 0)) reasons.push('S.I. basic wage is missing in the portal (no insurance is taken)');
     else if (emp.siBasic < settings.siMin || emp.siBasic > settings.siMax) reasons.push(`S.I. basic wage ${emp.siBasic.toLocaleString('en-US')} is outside the Settings range ${settings.siMin.toLocaleString('en-US')} – ${settings.siMax.toLocaleString('en-US')}`);
-    if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid in the portal: "${emp.bank}"` : 'Bank account is missing in the portal');
-    else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee in the portal');
+    if (emp.bank && up.bank && emp.bank !== up.bank) reasons.push(`Bank account is different: portal ${emp.bank}, salary list ${up.bank}`);
+    if (!emp.bank && up.bank) emp = Object.assign({}, emp, { bank: up.bank, bankFromList: true });
+    if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid${emp.bankFromList ? ' in the salary list' : ' in the portal'}: "${emp.bank}"` : 'Bank account is missing in the portal and the salary list');
+    else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee');
     if (!emp.nameAr) reasons.push('Arabic name is missing in the portal');
     if (!emp.inReport) reasons.push(`No attendance or variables in ${state.portal.period.label}`);
     if (up.basic > 0 && compute(up, emp).r.gross < 0) reasons.push('Gross salary is negative');
@@ -429,27 +439,28 @@ function exportTransfer(){
    in payroll for the period, ready to fill in. Whatever was uploaded already
    is carried over, so only the changes need typing. */
 function exportTemplate(){
-  const heads = ['Code', 'Name', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
+  const heads = ['Code', 'Name', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
   const before = new Map((state.salaries || []).map(u => [u.code, u]));
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
     const u = before.get(e.code);
-    aoa.push([Number(e.code), e.nameEn, u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
+    aoa.push([Number(e.code), e.nameEn, e.bank || (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
     const address = XLSX.utils.encode_cell({ r, c });
     const cell = ws[address] || (ws[address] = { t: 's', v: '' });
-    if (r && c >= 2) cell.z = '#,##0.00';
+    if (r && c >= 3) cell.z = '#,##0.00';
+    if (r && c === 2){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }   // as text: long account numbers keep every digit
     cell.s = {
       font: { name: 'Arial', sz: 11, bold: r === 0, color: { rgb: r === 0 ? 'FFFFFF' : '1A2233' } },
-      alignment: { horizontal: r === 0 || c === 0 ? 'center' : c >= 2 ? 'right' : 'left', vertical: 'center' },
-      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : c >= 2 ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
+      alignment: { horizontal: r === 0 || c === 0 || c === 2 ? 'center' : c >= 3 ? 'right' : 'left', vertical: 'center' },
+      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : c >= 3 ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
