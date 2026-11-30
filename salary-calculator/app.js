@@ -881,6 +881,11 @@ function pickPayslipEmployee(emp) {
   hideEmployeeOptions();
   payslip.employee = emp;
   $("btnClearEmployee").disabled = false;
+  // A new employee starts with an empty basic salary, so a figure typed for
+  // the previous employee is never carried over and calculated for this one.
+  clearTimeout(basicCalcTimer);
+  const basic = $("basicGross");
+  if (basic) basic.value = "";
   fillFromEmployee();
 }
 
@@ -892,16 +897,6 @@ function clearPayslipEmployee() {
   const btn = $("btnClearEmployee");
   if (btn) btn.disabled = true;
   setEmployeeStatus("");
-  // Other fields edited after the fill (e.g. medical insurance) update
-  // the results too, once the basic salary is there.
-  CALC_FIELD_IDS.filter((id) => id !== "basicGross").forEach((id) => {
-    const el = $(id);
-    if (!el) return;
-    el.addEventListener("blur", () => {
-      if (!payslip.employee || $("btnCalc").disabled) return;
-      if (parseNumber(basic.value) >= 5500) calculate({ quiet: true });
-    });
-  });
   updatePrintButton();
 }
 window.clearPayslipEmployee = clearPayslipEmployee;
