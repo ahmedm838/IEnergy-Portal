@@ -248,15 +248,21 @@
 
     <section class="card">
       <h2>Basic Salary Calculator</h2>
-      <p class="sub">Finds the basic salary that gives the target paid salary, with the same formulas as above.</p>
+      <p class="sub">Finds the basic salary whose net, without allowances, is the target, with the same formulas as above.</p>
 
       <div id="errorsSolve" class="errors" hidden></div>
 
       <div class="grid basic-gross-grid">
         <label class="field">
-          <span>Target net salary (EGP)</span>
+          <span>Target net salary without allowances (EGP)</span>
           <input id="solveTargetNet" inputmode="decimal" placeholder="e.g. 6,000" />
-          <small class="hint">The net paid salary.</small>
+          <small class="hint">The net the basic salary alone should pay.</small>
+        </label>
+
+        <label class="field">
+          <span>Total allowances and additions (EGP)</span>
+          <input id="solveAllowances" inputmode="decimal" placeholder="e.g. 700" />
+          <small class="hint">Paid on top of the target net.</small>
         </label>
 
         <label class="field">
@@ -266,24 +272,30 @@
         </label>
 
         <label class="field">
-          <span>Allowances (EGP)</span>
-          <input id="solveAllowances" inputmode="decimal" placeholder="e.g. 700" />
-          <small class="hint">Total allowances paid.</small>
-        </label>
-
-        <label class="field">
-          <span>Calculated Basic salary (EGP)</span>
+          <span>Basic salary (EGP)</span>
           <input id="solveOutBasicGross" readonly />
         </label>
 
         <label class="field">
-          <span>Taxes and funds (EGP)</span>
-          <input id="solveOutTaxesAndFunds" readonly />
+          <span>Taxes (EGP)</span>
+          <input id="solveOutTaxes" readonly />
         </label>
 
         <label class="field">
-          <span>Estimated paid salary (EGP)</span>
+          <span>Funds (EGP)</span>
+          <input id="solveOutFunds" readonly />
+          <small class="hint">Martyrs' fund, 0.05% of gross.</small>
+        </label>
+
+        <label class="field">
+          <span>S.I. employee share (EGP)</span>
+          <input id="solveOutSi" readonly />
+        </label>
+
+        <label class="field">
+          <span>Net salary (EGP)</span>
           <input id="solveOutNet" readonly />
+          <small class="hint">Target net + allowances and additions.</small>
         </label>
       </div>
       <div class="actions center">
@@ -297,7 +309,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261130_4"></script>
+  <script src="app.js?v=20261130_5"></script>
   <script src="../auth.js?v=19"></script>
   <script>
     (function () {

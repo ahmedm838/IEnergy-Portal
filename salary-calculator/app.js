@@ -396,7 +396,7 @@ function computeNetMonthlyForBasicGross(basicGross, p) {
     medicalInsurance: 0, advanceLoan: 0,
   });
   if (r.gross < 0) return { ok: false, reason: "Gross salary became negative." };
-  return { ok: true, netMonthly: r.paid, taxMonthly: r.taxes, martyrsMonthly: r.funds };
+  return { ok: true, netMonthly: r.paid, taxMonthly: r.taxes, martyrsMonthly: r.funds, siMonthly: r.siEmployee };
 }
 
 function showErrorsIn(containerId, messages) {
@@ -419,13 +419,13 @@ function solveBasicGrossSection() {
   const insurableBase = parseNumber($("solveInsurableBase").value);
 
   validateNonNegative("Target net salary", targetNet, errs);
-  validateNonNegative("Allowances", allowances, errs);
+  validateNonNegative("Total allowances and additions", allowances, errs);
   validateNonNegative("S.I. Basic wage", insurableBase, errs);
   validateRangeInclusive("S.I. Basic wage", insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
 
   if (errs.length) {
     $("solveOutBasicGross").value = "";
-    $("solveOutTaxesAndFunds").value = "";
+    ["solveOutTaxes", "solveOutFunds", "solveOutSi"].forEach((id) => { $(id).value = ""; });
     $("solveOutNet").value = "";
     showErrorsIn("errorsSolve", errs);
     return;
@@ -462,7 +462,7 @@ function solveBasicGrossSection() {
   }
   if (targetNetTotal < MIN_BASIC_GROSS) {
     showErrorsIn("errorsSolve", [
-      `Target net salary is too low. The sum of target net salary and allowances must be at least ${MIN_BASIC_GROSS.toLocaleString("en-US")} EGP.`
+      `Target net salary is too low. The sum of target net salary and total allowances and additions must be at least ${MIN_BASIC_GROSS.toLocaleString("en-US")} EGP.`
     ]);
     return;
   }
@@ -526,7 +526,9 @@ function solveBasicGrossSection() {
   const best = candidates[0];
 
   $("solveOutBasicGross").value = fmtNumber(best.g, 2);
-  $("solveOutTaxesAndFunds").value = fmtNumber(best.taxMonthly + best.martyrsMonthly, 2);
+  $("solveOutTaxes").value = fmtNumber(best.taxMonthly, 2);
+  $("solveOutFunds").value = fmtNumber(best.martyrsMonthly, 2);
+  $("solveOutSi").value = fmtNumber(best.siMonthly, 2);
   $("solveOutNet").value = fmtNumber(best.netMonthly, 2);
 }
 
@@ -555,7 +557,7 @@ function resetForm() {
   $("solveInsurableBase").value = "";
   $("solveAllowances").value = "";
   $("solveOutBasicGross").value = "";
-  $("solveOutTaxesAndFunds").value = "";
+  ["solveOutTaxes", "solveOutFunds", "solveOutSi"].forEach((id) => { $(id).value = ""; });
   $("solveOutNet").value = "";
 
 
