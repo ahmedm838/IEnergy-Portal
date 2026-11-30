@@ -1028,7 +1028,7 @@ function payslipHtml() {
     ["Department", emp.department],
     ["Sector", emp.sector],
     ["S.I. number", emp.si_no],
-  ].map(([k, v]) => `<div class="info-item"><span>${escHtml(k)}</span><strong>${escHtml(v ?? "") || "—"}</strong></div>`).join("");
+  ].map(([k, v]) => `<div class="info-item${k === "Name" ? " name" : ""}"><span>${escHtml(k)}</span><strong>${escHtml(v ?? "") || "—"}</strong></div>`).join("");
 
   const logo = new URL("../logo.png", location.href).href;
   const printed = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -1036,7 +1036,7 @@ function payslipHtml() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8" />
 <title>Payslip - ${escHtml(emp.code)} - ${escHtml(emp.name || "")} - ${escHtml(per.label)}</title>
 <style>
-  @page { size: A4 portrait; margin: 14mm; }
+  @page { size: A4 portrait; margin: 5mm; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 12px/1.45 Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 10px; }
@@ -1044,9 +1044,11 @@ function payslipHtml() {
   header .title { text-align: right; }
   header h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
   header p { margin: 2px 0 0; color: #444; }
-  .info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; margin: 14px 0; padding: 10px 12px; border: 1px solid #bbb; border-radius: 6px; }
+  .info { display: flex; flex-wrap: nowrap; gap: 14px; margin: 14px 0; padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; }
+  .info-item { flex: 1 1 auto; min-width: 0; }
+  .info-item.name { flex-grow: 2.5; }
   .info-item span { display: block; color: #555; font-size: 10.5px; text-transform: uppercase; letter-spacing: .3px; }
-  .info-item strong { font-size: 13px; }
+  .info-item strong { display: block; font-size: 12px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   h2 { font-size: 13px; margin: 0 0 6px; padding: 5px 8px; background: #eee; border: 1px solid #bbb; }
   table { width: 100%; border-collapse: collapse; }
@@ -1055,7 +1057,6 @@ function payslipHtml() {
   td .note { display: block; color: #666; font-size: 10.5px; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
   .paid { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 2px solid #111; border-radius: 6px; font-size: 16px; font-weight: 700; }
-  .meta { margin-top: 8px; color: #555; font-size: 10.5px; }
   .sign { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
   .sign div { border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
   footer { margin-top: 18px; color: #777; font-size: 10px; text-align: right; }
@@ -1070,7 +1071,6 @@ function payslipHtml() {
   <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
 </section>
 <div class="paid"><span>Paid salary</span><span>${money(r.paid)} EGP</span></div>
-<div class="meta">Day value ${money(r.dayRate)} EGP (basic &divide; 30) &middot; hour ${money(r.hourlyRate)} EGP &middot; S.I. basic wage ${money(p.insurableBase)} EGP</div>
 <div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
 <footer>Printed ${escHtml(printed)}</footer>
 </body></html>`;
