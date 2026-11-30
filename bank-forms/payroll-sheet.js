@@ -503,6 +503,80 @@ function exportTransfer(){
   flash('Saved the transfer sheet.');
 }
 
+/* Payroll taxes draft: the Tax Authority's private-sector salary form
+   (نموذج القطاع الخاص), one row per employee in the payroll sheet. Only the
+   coded header row is written (no Arabic titles row above it). The columns
+   filled are the ones the company fills by hand; the tax system works out the
+   rest (deductions, taxes, net), so those stay blank.
+     EI100 S.I. gross wage, EI105 its allowances, EI110 S.I. basic wage;
+     DTE160 basic salary;
+     DTE170 incentive + bonus + overtime value;
+     DTE265 allowances + total variables − payroll deductions,
+     so the month's entitlements add up to the payroll sheet's gross salary. */
+const TAX_CODES = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI030','EI035','EI040','EI045','EI055','EI060',
+  'EI065','EI130','EI070','EI075','EI080','EI085','EI090','EI095','EI100','EI105','EI110','EI115','EI120','EI125',
+  'DTE160','DTE170','DTE180','DTE175','DTE190','DTE230','DTE235','DTE260','DTE240','DTE245','DTE250','DTE255','DTE265',
+  'DTE270','DTE275','DTE280','DTE285','DTE290','DTE200','DTE205','DTE210','DTE215','DTE220','DTE225','DTE295',
+  'DAE405','DAE410','DAE415','DAE420','DAE425','DAE430','DAE435','DAE440','DAE450','DAE451','DAE455','DAE460','DAE465',
+  'DAE470','DAE475','TC505','TC510','TC515','TC520','TC525','TC530','END705','TC535','TC540','TC545','TC550','TC555',
+  'TC560','TC565','NAD610','CLD825','NAD615','NAD620','NAD625','NAD630','NAD635','NAD640','NAD645','NAD650','NAD655',
+  'NAD660','CLD805','CLD810','CLD815','CLD820','NAD665'];
+const TAX_BRANCH = 'اى انيرجي لصناعه العدادات';
+const TAX_TEXT = new Set(['EI025', 'EI030']);   // ID and phone as text: every digit kept
+/* the form takes the mobile without the leading 0 (or +20) */
+const taxPhone = v => String(v || '').replace(/\D/g, '').replace(/^(?:0020|20(?=1\d{9}$))/, '').replace(/^0+/, '');
+const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
+const taxNumber = v => { const s = String(v ?? '').replace(/\D/g, ''); return s ? Number(s) : ''; };
+const orBlank = v => Math.abs(v) < 0.005 ? '' : round2(v);
+
+function taxRow(x){
+  const insured = x.p.insurableBase > 0;
+  const siGross = x.emp.siGross || (insured ? x.p.insurableBase : 0);
+  const v = {
+    EI010: Number(x.emp.code) || x.emp.code,
+    EI015: x.emp.nameAr,
+    EI020: 1,
+    EI025: String(x.emp.nationalId || ''),
+    EI030: taxPhone(x.emp.mobile),
+    EI045: x.emp.siTitle || x.emp.title,
+    EI055: TAX_BRANCH,
+    EI060: 1,
+    EI130: 30,
+    EI070: insured ? 1 : '',
+    EI075: insured ? taxNumber(x.emp.si) : '',
+    EI080: insured ? taxDate(x.emp.siDate) : '',
+    EI100: round2(insured ? siGross : 0),
+    EI105: round2(insured ? Math.max(0, siGross - x.p.insurableBase) : 0),
+    EI110: round2(x.p.insurableBase || 0),
+    EI115: 2,
+    DTE160: round2(x.p.basic),
+    DTE170: orBlank(x.p.incentive + x.p.bonus + x.r.overtimeValue),
+    DTE265: orBlank(x.p.allowances + x.r.totalVariables - x.r.payrollDeductions),
+  };
+  return TAX_CODES.map(c => v[c] ?? '');
+}
+
+function exportTaxes(){
+  const rows = payrollRows().slice().sort((a, b) => (Number(b.emp.code) || 0) - (Number(a.emp.code) || 0));
+  const aoa = [TAX_CODES, ...rows.map(taxRow)];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (let r = 0; r < aoa.length; r++) TAX_CODES.forEach((code, c) => {
+    const address = XLSX.utils.encode_cell({ r, c });
+    const cell = ws[address] || (ws[address] = { t: 's', v: '' });
+    if (r && TAX_TEXT.has(code)){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
+    cell.s = {
+      font: { name: 'Calibri', sz: 11, bold: r === 0 },
+      alignment: r === 0 || TAX_TEXT.has(code) ? { horizontal: 'center', vertical: 'center' } : { vertical: 'center' },
+    };
+  });
+  ws['!cols'] = TAX_CODES.map(c => ({ wch: c === 'EI015' || c === 'EI045' || c === 'EI055' ? 26 : c === 'EI025' ? 17 : 12 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'نموذج القطاع الخاص');
+  wb.Workbook = { Views: [{ RTL: true }] };
+  XLSX.writeFile(wb, `Payroll Taxes Draft - ${monthLabel()}.xlsx`);
+  flash(`Saved the payroll taxes draft with ${rows.length} employees.`);
+}
+
 /* The salary list form: the five upload columns with every active employee
    in payroll for the period, ready to fill in. Whatever was uploaded already
    is carried over, so only the changes need typing. */
@@ -647,6 +721,7 @@ function refresh(){
   $('results').hidden = !ready;
   $('btnPayroll').disabled = !payrollRows().length;
   $('btnTransfer').disabled = !transferRows().length;
+  $('btnTaxes').disabled = !payrollRows().length;
   if (ready){
     renderPayroll(); renderTransfer();
     // the payroll table reads right to left: open it at its right edge
@@ -721,6 +796,7 @@ async function boot(){
   $('btnTemplate').addEventListener('click', exportTemplate);
   $('btnPayroll').addEventListener('click', exportPayroll);
   $('btnTransfer').addEventListener('click', exportTransfer);
+  $('btnTaxes').addEventListener('click', exportTaxes);
   $('btnPrintDebit').addEventListener('click', printDebit);
   $('btnForget').addEventListener('click', () => {
     state.salaries = null; state.upload = null; state.choices = {}; refresh(); flash('Uploaded file cleared.');
