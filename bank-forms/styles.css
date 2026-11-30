@@ -412,3 +412,10 @@ dialog{background:var(--panel); color:var(--ink); border-color:var(--line)}
 /* Payroll sheet: Arabic, right to left */
 .tablewrap.rtl th, .tablewrap.rtl td{border-right:0; border-left:1px solid var(--line); text-align:right}
 .tablewrap.rtl td.n{text-align:left; direction:ltr}
+
+/* The page's own scrollbar sits at the window's right edge: the scrolling
+   area is full width and only its content is held to 1500px. */
+.sheetMain{max-width:none; padding-left:max(22px, calc((100% - 1456px) / 2)); padding-right:max(22px, calc((100% - 1456px) / 2))}
+/* Payroll Transfer: tables grow to their full height and the page scrolls;
+   they scroll sideways only. */
+body.payrollpage .tablewrap{max-height:none; overflow-x:auto; overflow-y:hidden}
