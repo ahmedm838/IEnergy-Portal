@@ -2201,7 +2201,7 @@ function exportRow(e) {
 
     /* The account, which is a different question from the person */
     'Username': e.username ?? '',
-    'Role': { super_admin: 'Super admin', admin: 'Admin', user: 'User', no_access: 'No access' }[e.role] ?? e.role ?? '',
+    'Role': { super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access' }[e.role] ?? e.role ?? '',
     'Can sign in': yn(e.auth_user_id),
 
     /* When the record itself was touched */

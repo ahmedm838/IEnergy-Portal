@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="workspace.js?v=67"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suppliers List</title>
+<meta name="description" content="Suppliers, their accounts and what they are paid for.">
+<link rel="icon" type="image/png" href="favicon.png?v=67">
+<link rel="stylesheet" href="styles.css?v=67">
+</head>
+<body class="sheetpage">
+<header>
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=67" alt="iEnergy">
+  <a class="back" href="forms.html" title="All forms">&#8592;</a>
+  <div class="brand">
+    <div class="title">Suppliers List</div>
+    <div class="sub">Accounts the bank transfer form fills itself from</div>
+  </div>
+  <nav class="pagenav">
+    <a href="forms.html">Forms</a>
+    <a href="other-forms.html">Other forms</a>
+    <a href="banks.html">Banks</a>
+    <a href="suppliers.html" class="on">Suppliers</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="defaults.html">Default values</a>
+  </nav>
+  <div class="spacer"></div>
+  <span id="dirty" class="dirty" hidden>Unsaved changes</span>
+  <button id="btnExport" type="button">Export</button>
+  <button id="btnSave" type="button">Save</button>
+  <button id="btnAdd" type="button" class="primary">Add supplier</button>
+</header>
+
+<main class="sheetMain">
+  <p class="hint" id="state"></p>
+  <div id="table"></div>
+  <p class="hint footnote">
+    Save writes this list to the portal database. It loads automatically when you open the page.
+    The bank transfer form pays into the IBAN where there is one, otherwise the account number.
+    SWIFT codes come from the <a href="banks.html">Banks</a> list and are changed there.
+  </p>
+</main>
+
+<div id="toast"></div>
+
+<script src="vendor/xlsx-js-style.min.js"></script>
+<script src="gate.js?v=67"></script>
+<script src="banks-seed.js?v=67"></script>
+<script src="list-files.js?v=67"></script>
+<script src="repo-workbooks.js?v=67"></script>
+<script src="repo-store.js?v=67"></script>
+<script src="data-lists.js?v=67"></script>
+<script src="column-widths.js?v=67"></script>
+<script src="list-table.js?v=67"></script>
+<script src="unsaved.js?v=67"></script>
+<script src="suppliers.js?v=67"></script>
+</body>
+</html>

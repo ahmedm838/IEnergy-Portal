@@ -1,0 +1,37 @@
+# Bank Forms
+
+Moved here from the `ahmedm838/bank-forms` repository on 30 Nov 2026. It is now
+a portal page at `/bank-forms/`.
+
+## Who can open it
+
+- The **finance** role (a user role with Bank forms added) and super admins.
+- Settings > Page access decides it, like every other portal page. The
+  database applies the same rule to the data (`can_open_page('bank-forms')`),
+  so a page that is not allowed cannot read the lists either.
+
+## How it is put together
+
+- `index.html` is the portal page: sign-in, the page bar (name, role, theme,
+  Main page, Sign out) and an iframe that shows the Bank forms pages.
+- `forms.html` is the Forms page (it was `index.html` in the old repo). The
+  other pages (`form.html`, `other-forms.html`, `banks.html`, `suppliers.html`,
+  `transactions.html`, `defaults.html`, `payroll-sheet.html`) are unchanged in
+  what they do. Opened on their own they send you to `index.html`.
+- `workspace.js` keeps the working memory in the portal page's RAM, copies
+  the portal's theme (system, dark or light) into each page, and passes
+  activity up so the portal's idle sign-out does not end a session while
+  someone is filling a form.
+
+## Where the data lives
+
+Banks, suppliers, transactions and form defaults are in the portal database,
+table `bank_forms_data` (one row per list). They used to be Excel files in a
+public GitHub repository saved with a personal access token; neither the
+files nor the token are used any more. Each save carries the version it was
+loaded at, so a save made over somebody else's newer change is refused.
+
+The old password gate is gone: the portal sign-in replaces it.
+
+After a change to these pages, run `node bump-version.mjs` so browsers fetch
+the new files.

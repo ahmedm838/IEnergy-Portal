@@ -1,0 +1,400 @@
+@font-face{
+  font-family:'ABKForm';
+  src:url('assets/IBMPlexSansArabic-Regular.ttf') format('truetype');
+  font-weight:400; font-style:normal; font-display:swap;
+}
+
+:root{
+  /* The portal's theme. Dark is the default, as on every portal page;
+     data-theme="light" on <html> (copied from the portal page by
+     workspace.js) switches to the light set. The bank's PDF preview stays
+     white paper in both, because that is what prints. */
+  color-scheme:dark;
+  --bg:#0b1220; --panel:#121b2e; --ink:#e9eefc; --muted:#a9b4d0;
+  --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.22);
+  --brand:#2f6bff; --brand-hover:#2558d6; --brand-soft:rgba(47,107,255,.16);
+  --bad:#ff6b6b; --radius:8px;
+  --field:rgba(0,0,0,.18); --hover:rgba(255,255,255,.06); --ring:rgba(47,107,255,.35);
+  --head:#17223a; --zebra:rgba(255,255,255,.03); --row-hover:rgba(47,107,255,.12);
+  --disabled:rgba(255,255,255,.04); --faint:rgba(233,238,252,.50);
+  --bad-fill:rgba(255,107,107,.10); --bad-line:rgba(255,107,107,.45); --bad-ink:rgba(255,180,180,.95);
+  --warn-fill:rgba(214,150,30,.16); --warn-ink:#e0a93a;
+  --info-fill:rgba(47,107,255,.10); --info-line:rgba(47,107,255,.40); --info-ink:#9ab8ff;
+  --overlay:rgba(11,18,32,.92); --shadow:rgba(0,0,0,.35); --toast:#e9eefc; --toast-ink:#0b1220;
+  --band:#2456d8; --band-foot:#1b2a4a;
+  /* The interface is set in Arial throughout, Arabic and English alike — it
+     carries both scripts, so one family covers the lot. The print preview is
+     the exception: it has to look like what the PDF will print, so it stays on
+     the font the PDF embeds. */
+  --ui-font: Arial, "Helvetica Neue", Helvetica, sans-serif;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#eef2fa; --panel:#ffffff; --ink:#0f1729; --muted:#55607a;
+  --line:rgba(15,23,41,.14); --line-strong:rgba(15,23,41,.30);
+  --brand:#2456d8; --brand-hover:#1d47b5; --brand-soft:rgba(36,86,216,.10);
+  --bad:#b42318;
+  --field:#fcfdff; --hover:rgba(15,23,41,.05); --ring:rgba(36,86,216,.25);
+  --head:#f3f6fb; --zebra:#f7f9fd; --row-hover:#e6eefc;
+  --disabled:#f3f5f9; --faint:#8a94a6;
+  --bad-fill:#fdf3f2; --bad-line:#f0c3bd; --bad-ink:#8d2b20;
+  --warn-fill:#fdf4dd; --warn-ink:#8a6d1f;
+  --info-fill:#eff5fd; --info-line:#cfe0f5; --info-ink:#1b4a80;
+  --overlay:rgba(238,242,250,.92); --shadow:rgba(15,23,41,.14); --toast:#0f1729; --toast-ink:#fff;
+  --band:#2456d8; --band-foot:#dce8f5;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:14px/1.45 var(--ui-font);
+  display:flex; flex-direction:column;
+}
+body.busy{cursor:progress}
+
+header{
+  display:flex; align-items:center; gap:12px;
+  padding:10px 18px; background:var(--panel);
+  border-bottom:1px solid var(--line); flex:0 0 auto;
+}
+.title{font-size:15px; font-weight:650; letter-spacing:.2px}
+.sub{color:var(--muted); font-size:12.5px}
+.spacer{flex:1}
+button{
+  font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--ink);
+  padding:7px 14px; border-radius:var(--radius); cursor:pointer;
+}
+button:hover{background:var(--hover); border-color:var(--line-strong)}
+button.primary{background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600}
+button.primary:hover{background:var(--brand-hover)}
+button[disabled]{opacity:.5; cursor:not-allowed}
+
+main{flex:1; display:grid; grid-template-columns:minmax(380px,42%) 1fr; min-height:0}
+#formPane{overflow:auto; padding:16px 18px 48px; border-right:1px solid var(--line); background:var(--panel)}
+#previewPane{overflow:auto; padding:18px; display:flex; justify-content:center; align-items:flex-start}
+
+.errors{
+  border:1px solid var(--bad-line); background:var(--bad-fill); color:var(--bad-ink);
+  border-radius:var(--radius); padding:10px 12px; margin-bottom:14px; font-size:13px;
+}
+.errors b{display:block; margin-bottom:4px}
+.errors ul{margin:0; padding-left:18px}
+
+.grp{margin:0 0 20px}
+.grp h2{
+  font-size:11.5px; text-transform:uppercase; letter-spacing:.09em;
+  color:var(--brand); margin:0 0 9px; padding-bottom:5px; border-bottom:1px solid var(--line);
+}
+.row{display:grid; grid-template-columns:1fr; gap:4px; margin-bottom:11px}
+.lbl{font-size:12.5px; color:var(--muted)}
+.req{color:var(--bad); margin-left:3px}
+input[type=text], textarea, select{
+  width:100%; font:inherit; padding:6px 8px;
+  border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--ink);
+  font-family:var(--ui-font);
+}
+textarea{resize:vertical; min-height:42px}
+input:focus, textarea:focus, select:focus{outline:2px solid var(--ring); outline-offset:-1px; border-color:var(--brand)}
+input.bad, textarea.bad, select.bad{border-color:var(--bad); background:var(--bad-fill)}
+.opts{display:flex; flex-direction:column; gap:4px}
+.opt{display:flex; align-items:flex-start; gap:7px; font-size:13px; cursor:pointer}
+.opt input{margin-top:3px; flex:0 0 auto}
+.opts.bad{outline:1px solid var(--bad); outline-offset:4px; border-radius:4px}
+.mini{padding:4px 9px; font-size:12px; justify-self:start; margin-top:2px}
+.payeebar{display:flex; gap:6px; margin-bottom:11px}
+.payeebar select{flex:1}
+
+#previewWrap{position:relative; width:100%; max-width:860px; box-shadow:0 2px 14px rgba(20,35,60,.16); background:#fff}
+#pageImg{display:block; width:100%; height:auto}
+#pageImg[hidden]{display:none}
+#overlay{position:absolute; inset:0; pointer-events:none}
+.ov{
+  position:absolute; white-space:pre-wrap; color:#07175c;
+  font-family:'ABKForm',Helvetica,Arial,sans-serif; overflow:hidden; text-align:start;
+}
+.ov.center{text-align:center}
+.ovcheck{
+  position:absolute; color:#07175c; display:flex;
+  align-items:center; justify-content:center; font-weight:700; line-height:1;
+}
+
+#toast{
+  position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(14px);
+  background:var(--toast); color:var(--toast-ink); padding:9px 16px; border-radius:20px; font-size:13px;
+  opacity:0; transition:.2s; pointer-events:none; max-width:70vw; text-align:center;
+}
+#toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+#loading{
+  position:fixed; inset:0; background:var(--overlay); display:flex;
+  align-items:center; justify-content:center; color:var(--muted); font-size:14px; z-index:5;
+}
+#loading.done{display:none}
+#printFrame{position:fixed; width:0; height:0; border:0; visibility:hidden}
+
+@media (max-width:980px){
+  main{grid-template-columns:1fr; grid-template-rows:auto auto}
+  #formPane{border-right:0; border-bottom:1px solid var(--line)}
+}
+
+.note{color:var(--faint); font-style:italic}
+
+/* password gate — a deterrent for a page on a public repo, not real security */
+#gate{
+  position:fixed; inset:0; z-index:20; background:var(--bg);
+  display:flex; align-items:center; justify-content:center;
+}
+#gate.done{display:none}
+#gateForm{
+  background:var(--panel); border:1px solid var(--line); border-radius:12px;
+  padding:28px 30px; width:min(340px,90vw); box-shadow:0 6px 28px var(--shadow);
+  display:flex; flex-direction:column; gap:10px;
+}
+#gateForm h1{font-size:17px; margin:0; font-weight:650}
+#gateForm p{margin:0 0 4px; color:var(--muted); font-size:13px}
+#gateForm input{
+  font:inherit; padding:8px 10px; border:1px solid var(--line);
+  border-radius:6px; background:var(--field); color:var(--ink); width:100%;
+}
+#gateForm input:focus{outline:2px solid var(--ring); outline-offset:-1px; border-color:var(--brand)}
+#gateForm button{width:100%}
+#gateMsg{color:var(--bad); font-size:12.5px; min-height:16px}
+
+/* ---------- hub ---------- */
+body.hub{background:var(--bg)}
+.back{
+  text-decoration:none; color:var(--muted); font-size:19px; line-height:1;
+  padding:4px 10px 6px; border:1px solid var(--line); border-radius:8px; background:var(--panel);
+}
+.back:hover{background:var(--hover); color:var(--ink)}
+.hubMain{display:block; overflow:auto; padding:26px 22px 60px; max-width:980px; margin:0 auto; width:100%}
+.hubMain section{margin-bottom:30px}
+.step{
+  font-size:11.5px; text-transform:uppercase; letter-spacing:.09em;
+  color:var(--brand); margin:0 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line);
+}
+/* Five to a row: the five banks fill one row, and ten forms make two.
+   Everything stays in view, no sideways scrolling. */
+.cards{
+  display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px;
+}
+@media (max-width:900px){ .cards{grid-template-columns:repeat(3, minmax(0,1fr))} }
+@media (max-width:620px){ .cards{grid-template-columns:repeat(2, minmax(0,1fr))} }
+.card{
+  display:flex; flex-direction:column; gap:3px; text-align:left; text-decoration:none;
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  padding:14px 16px; color:var(--ink); cursor:pointer; font:inherit;
+  transition:border-color .12s, box-shadow .12s, transform .12s;
+}
+.card:hover{border-color:var(--brand); box-shadow:0 3px 14px var(--shadow); transform:translateY(-1px)}
+.card.on{border-color:var(--brand); box-shadow:inset 0 0 0 1px var(--brand)}
+.card.empty{opacity:.62}
+.badge{
+  display:inline-block; align-self:flex-start; font-size:11px; font-weight:700; letter-spacing:.06em;
+  color:var(--brand); background:var(--brand-soft); border-radius:5px; padding:2px 7px; margin-bottom:5px;
+}
+.cardName{font-weight:600; font-size:14px}
+.cardDesc{color:var(--muted); font-size:12.5px}
+.note-block{color:var(--muted); font-size:13px; margin:12px 2px 0}
+.row.locked .lbl::after{content:' — fixed for this form'; color:var(--faint); font-style:italic}
+.row.locked input:disabled, .row.locked select:disabled, .row.locked textarea:disabled{
+  background:var(--disabled); color:var(--muted); cursor:not-allowed;
+}
+.row.locked .opt{opacity:.55}
+
+.unavailable{text-align:center; display:flex; flex-direction:column; gap:8px; align-items:center}
+.unavailable p{margin:0; color:var(--ink); font-size:15px}
+.unavailable .small{color:var(--muted); font-size:13px; max-width:34ch}
+.backLink{margin-top:6px; color:var(--brand); text-decoration:none; font-size:13.5px}
+.backLink:hover{text-decoration:underline}
+
+.wordsBtns{display:flex; gap:6px; margin-top:2px}
+.wordsBtns .mini{margin-top:0}
+
+.pending{
+  align-self:flex-start; margin-top:auto; font-size:10.5px; font-weight:600;
+  letter-spacing:.04em; text-transform:uppercase; color:var(--warn-ink);
+  background:var(--warn-fill); border-radius:4px; padding:2px 6px;
+}
+.card.empty{opacity:1}
+.card.empty .cardName{color:var(--muted)}
+.card.empty .cardDesc{color:var(--faint)}
+.card.empty:hover{border-color:var(--line); box-shadow:none; transform:none; cursor:default}
+
+#formSwitch{width:auto; min-width:150px; padding:6px 8px}
+
+.sizePick{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); white-space:nowrap}
+.sizePick select{width:auto; min-width:92px; padding:6px 8px}
+
+/* ---------- payroll sheet page ---------- */
+body.sheetpage{display:flex; flex-direction:column}
+/* the base `main` is the form page two-column grid; this page is a plain column */
+.sheetMain{display:block; flex:1; overflow:auto; padding:20px 22px 60px; width:100%; max-width:1500px; margin:0 auto}
+.step-block{margin-bottom:26px}
+.count{float:right; text-transform:none; letter-spacing:0; color:var(--muted); font-weight:400}
+.hint{color:var(--muted); font-size:13px; margin:0 0 10px}
+
+.droprow{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+.drop{
+  display:flex; flex-direction:column; gap:4px; cursor:pointer;
+  border:1.5px dashed var(--line); border-radius:10px; padding:14px 16px;
+  background:var(--panel); transition:border-color .12s, background .12s;
+}
+.drop.wide{grid-column:1 / -1}
+.drop:hover, .drop.over{border-color:var(--brand); background:var(--hover)}
+.drop.busy{opacity:.6; cursor:progress}
+.drop b{font-size:13.5px}
+.drop span{color:var(--muted); font-size:12.5px; line-height:1.4}
+.drop i{font-style:normal; color:var(--ink)}
+.masterTools{display:flex; align-items:center; gap:10px; margin-top:10px}
+.masterTools .hint{margin:0}
+
+.tablewrap{overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--panel); max-height:62vh}
+.tablewrap.narrow{max-width:720px}
+.tablewrap table{border-collapse:collapse; font-size:12px; width:100%}
+.tablewrap th, .tablewrap td{border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:5px 8px; white-space:nowrap}
+.tablewrap th{
+  position:sticky; top:0; z-index:1; background:var(--head); text-align:center;
+  font-weight:600; font-size:11px; vertical-align:bottom;
+}
+.tablewrap th .ar{display:block; font-family:var(--ui-font); color:var(--brand); font-weight:500}
+.tablewrap th .en{display:block; color:var(--ink)}
+.tablewrap td.n{text-align:right; font-variant-numeric:tabular-nums}
+.tablewrap td.pick{text-align:center}
+.tablewrap td.pick input{width:16px; height:16px; cursor:pointer}
+.tablewrap td.pick input:disabled{cursor:not-allowed}
+.tablewrap td.ar-cell{font-family:var(--ui-font); text-align:right}
+.tablewrap tbody tr:nth-child(even){background:var(--zebra)}
+.tablewrap tbody tr:hover{background:var(--row-hover)}
+.tablewrap tfoot td{position:sticky; bottom:0; background:var(--head); font-weight:650; border-top:2px solid var(--line)}
+
+@media (max-width:820px){ .droprow{grid-template-columns:1fr} }
+
+/* ---------- page bar links ---------- */
+.pagenav{display:flex; gap:2px; margin-left:14px}
+.pagenav a{
+  text-decoration:none; color:var(--muted); font-size:13px; font-weight:500;
+  padding:6px 11px; border-radius:7px; white-space:nowrap;
+}
+.pagenav a:hover{background:var(--hover); color:var(--ink)}
+.pagenav a.on{background:var(--brand-soft); color:var(--brand); font-weight:600}
+
+/* ---------- editable list tables ---------- */
+.listtable{border-collapse:collapse; width:100%; font-size:12.5px; background:var(--panel)}
+.listtable th{
+  text-align:left; font-size:11px; font-weight:600; color:var(--muted);
+  text-transform:uppercase; letter-spacing:.05em;
+  padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap;
+}
+.listtable td{padding:3px 5px; border-bottom:1px solid var(--line); vertical-align:middle}
+.listtable tbody tr:nth-child(odd of :not([hidden])) td{background:var(--panel)}
+.listtable tbody tr:nth-child(even of :not([hidden])) td{background:var(--zebra)}
+.listtable tbody tr:hover td{background:var(--row-hover)}
+.listtable input, .listtable select{
+  width:100%; font:inherit; font-size:12.5px; padding:5px 7px;
+  border:1px solid transparent; border-radius:5px; background:transparent; color:var(--ink);
+  font-family:var(--ui-font);
+}
+.listtable input:hover, .listtable select:hover{border-color:var(--line); background:var(--field)}
+.listtable input:focus, .listtable select:focus{
+  outline:none; border-color:var(--brand); background:var(--field); box-shadow:0 0 0 2px var(--ring);
+}
+.rowacts{white-space:nowrap; width:96px; text-align:right}
+.iconbtn{
+  border:1px solid transparent; background:transparent; color:var(--muted);
+  width:26px; height:26px; padding:0; border-radius:5px; cursor:pointer; font-size:13px; line-height:1;
+}
+.iconbtn:hover:not(:disabled){background:var(--hover); border-color:var(--line); color:var(--ink)}
+.iconbtn:disabled{opacity:.3; cursor:default}
+.iconbtn.danger:hover{background:var(--bad-fill); border-color:var(--bad-line); color:var(--bad)}
+.footnote{margin-top:14px; display:flex; align-items:center; gap:8px}
+.aslink{display:inline-flex; align-items:center; text-decoration:none; color:var(--brand)}
+.sheetMain > #table{overflow-x:auto}
+
+.dirty{
+  font-size:12px; font-weight:600; color:var(--warn-ink); background:var(--warn-fill);
+  border-radius:5px; padding:4px 9px; white-space:nowrap;
+}
+
+.txtable td{max-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.filterrow th{position:static; padding:0 5px 7px; background:var(--head)}
+.filterrow input{
+  width:100%; font:inherit; font-size:11.5px; padding:4px 7px;
+  border:1px solid var(--line); border-radius:5px; background:var(--field); color:var(--ink);
+  font-weight:400; text-transform:none; letter-spacing:0;
+}
+.filterrow input:focus{outline:none; border-color:var(--brand); box-shadow:0 0 0 2px var(--ring)}
+
+/* ---------- tables with draggable column widths ---------- */
+.resizable{table-layout:fixed}
+.resizable th{position:relative; user-select:none}
+.resizable .resizer{
+  position:absolute; top:0; right:-3px; width:7px; height:100%;
+  cursor:col-resize; z-index:2;
+}
+.resizable .resizer:hover::after, body.resizing .resizable .resizer::after{
+  content:''; position:absolute; top:4px; bottom:4px; left:3px;
+  width:2px; background:var(--brand); border-radius:1px;
+}
+body.resizing{cursor:col-resize; user-select:none}
+.rowacts-head{width:74px}
+.txtable .rowacts{width:74px}
+.iconbtn[href]{
+  display:inline-flex; align-items:center; justify-content:center;
+  text-decoration:none; font-size:14px;
+}
+
+/* a transfer opened from the transactions list */
+.editing-note{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  border:1px solid var(--info-line); background:var(--info-fill); color:var(--info-ink);
+  border-radius:var(--radius); padding:9px 12px; margin-bottom:14px; font-size:13px;
+}
+.editing-note a{color:var(--brand)}
+body.editing #btnSave{background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600}
+
+.rowbtn{
+  font:inherit; font-size:11.5px; font-weight:500; line-height:1;
+  border:1px solid var(--line); background:var(--panel); color:var(--muted);
+  padding:5px 9px; border-radius:6px; cursor:pointer;
+  text-decoration:none; display:inline-flex; align-items:center;
+}
+.rowbtn:hover{background:var(--hover); border-color:var(--line-strong); color:var(--ink)}
+.rowbtn.danger:hover{background:var(--bad-fill); border-color:var(--bad-line); color:var(--bad)}
+.txtable .rowacts{width:124px; text-align:right; white-space:nowrap}
+.txtable .rowacts .rowbtn + .rowbtn{margin-left:5px}
+.rowacts-head{width:124px}
+
+/* Form defaults editor */
+.defaults-main{max-width:960px}
+.defaults-main #defaultForm{min-width:260px;padding:8px}
+.default-row{margin:16px 0}
+.default-controls{display:flex;gap:10px;align-items:start}
+.default-controls select,.default-controls input,.default-controls textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0;background:var(--field);color:var(--ink)}
+.default-mode{flex:0 0 190px}.default-input{flex:1;width:100%}
+.default-controls [hidden]{display:none}
+@media(max-width:700px){.default-controls{flex-direction:column}.default-mode{flex:auto;width:100%}}
+
+/* Payroll and transfer output alignment and bands. */
+#tblPayroll :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(4),:nth-child(5)),
+#tblTransfer :is(th,td):nth-child(-n+3){text-align:center}
+:is(#tblPayroll,#tblTransfer) thead th{background:var(--band);color:#fff}
+:is(#tblPayroll,#tblTransfer) tfoot td{background:var(--band-foot);color:var(--ink)}
+/* a field that is only asked for when its box is ticked */
+.lbl.optional{display:flex; align-items:center; gap:6px; cursor:pointer}
+.lbl.optional input[type=checkbox]{margin:0; flex:none}
+.row input:disabled, .row select:disabled, .row textarea:disabled{
+  background:var(--disabled); color:var(--faint); cursor:not-allowed}
+.lbl.optional.off .req{visibility:hidden}
+
+/* a list column that is filled from elsewhere rather than typed into */
+.listtable input[readonly]{background:var(--disabled); color:var(--muted); cursor:default}
+.listtable input[readonly]:hover{border-color:transparent; background:var(--disabled)}
+
+/* the iEnergy mark, as it sits in the portal's own page bar */
+.page-bar-logo{height:24px; width:auto; flex:none; display:block}
+
+/* Inside the portal: the portal's page bar above already carries the logo. */
+header > .page-bar-logo{display:none}
+/* Native controls and dialogs follow the theme too. */
+select option{background:var(--panel); color:var(--ink)}
+dialog{background:var(--panel); color:var(--ink); border-color:var(--line)}

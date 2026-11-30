@@ -4295,7 +4295,7 @@ function fillPageBar() {
   name.className = 'who-name'
   name.textContent = me.name || ''
   who.appendChild(name)
-  const LABEL = { super_admin: 'Super admin', admin: 'Admin', user: 'User' }
+  const LABEL = { super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User' }
   badge.textContent = LABEL[me.trackerRole] || me.trackerRole || ''
   badge.className = 'role-badge' + (me.trackerRole === 'super_admin' ? ' is-super'
     : me.trackerRole === 'admin' ? ' is-admin' : '')

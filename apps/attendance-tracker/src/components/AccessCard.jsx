@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Td, Th } 
 const ROLES = [
   ['no_access', 'No access', 'Cannot sign in to anything.'],
   ['user', 'User', 'Read-only: themselves, and people in their sector at lower levels.'],
+  ['finance', 'Finance', 'Same as User, plus the Bank forms page.'],
   ['admin', 'Admin', 'Attendance, adjustments, employees and reports.'],
   ['super_admin', 'Super admin', 'Everything, including this page.'],
 ]
@@ -161,7 +162,7 @@ export default function AccessCard({ readOnly }) {
 
       <div className="flex flex-wrap gap-2 px-5 pb-3 pt-1">
         {ROLES.map(([value, label]) => (
-          <Badge key={value} tone={value === 'no_access' ? 'slate' : value === 'user' ? 'blue' : 'amber'}>
+          <Badge key={value} tone={value === 'no_access' ? 'slate' : value === 'user' || value === 'finance' ? 'blue' : 'amber'}>
             {label}: {counts[value] ?? 0}
           </Badge>
         ))}

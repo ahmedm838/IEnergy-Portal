@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="description" content="Bank forms - fill and print bank forms straight into the bank's own PDF" />
+  <title>iEnergy | Bank Forms</title>
+
+  <link rel="icon" type="image/png" href="../favicon.png?v=2" />
+  <link rel="stylesheet" href="../responsive.css?v=2" />
+  <link rel="stylesheet" href="../home.css?v=26" />
+  <script src="../theme.js?v=4"></script>
+  <script>window.BANK_FORMS_WORKSPACE = true;</script>
+  <script src="workspace.js?v=67"></script>
+  <style>
+    /* The page bar on top, the Bank forms pages filling the rest. */
+    html, body { height: 100%; }
+    body.bank-shell { display: flex; flex-direction: column; overflow: hidden; }
+    body.bank-shell #app:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    body.bank-shell #appFrame { flex: 1; width: 100%; min-height: 0; border: 0; display: block; background: var(--bg); }
+  </style>
+</head>
+<body class="bank-shell">
+
+  <div id="auth" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-top">
+        <div class="auth-title">
+          <a class="back-link" href="../index.html">&larr; iEnergy Home</a>
+          <h1>Bank Forms</h1>
+          <p>Please sign in to continue.</p>
+        </div>
+      </div>
+
+      <label class="auth-label" for="usernameInput">Username</label>
+      <input id="usernameInput" class="auth-input" type="text" autocomplete="username" />
+
+      <label class="auth-label" for="passwordInput">Password</label>
+      <input id="passwordInput" class="auth-input" type="password" autocomplete="current-password" />
+
+      <div class="auth-actions">
+        <button id="btnLogin" class="primary" type="button">Sign in</button>
+      </div>
+
+      <div id="authError" class="auth-error" hidden>Incorrect username or password.</div>
+    </div>
+  </div>
+
+  <div id="accessDenied" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-title">
+        <a class="back-link" href="../index.html">&larr; iEnergy Home</a>
+        <h1>Bank Forms</h1>
+        <p>Bank forms are open to the finance role. Ask a super admin to allow it in Settings &gt; Page access.</p>
+      </div>
+    </div>
+  </div>
+
+  <main id="app" hidden>
+    <header class="page-bar">
+      <div class="page-bar-inner">
+        <div class="page-bar-brand">
+          <img class="page-bar-logo" src="../logo-mark.png?v=2" alt="" />
+          <span class="page-bar-name">Bank Forms</span>
+        </div>
+        <div class="page-bar-right">
+          <span class="page-bar-who" id="whoami"></span>
+          <span class="role-badge" id="roleBadge" hidden></span>
+          <span id="themeSlot"></span>
+          <a class="main-page-btn" href="../">Main page</a>
+          <button id="logoutBtn" class="btn logout-btn" type="button">Sign out</button>
+        </div>
+      </div>
+    </header>
+    <iframe id="appFrame" title="Bank forms"></iframe>
+  </main>
+
+  <script src="../auth.js?v=19"></script>
+  <script>
+    (function () {
+      'use strict';
+      function $(id) { return document.getElementById(id); }
+
+      function fillPageBar() {
+        const me = IEnergyAuth.getProfile && IEnergyAuth.getProfile();
+        const who = $('whoami');
+        const badge = $('roleBadge');
+        if (!me || !who || !badge) return;
+        who.textContent = '';
+        const name = document.createElement('span');
+        name.className = 'who-name';
+        name.textContent = me.name || '';
+        who.appendChild(name);
+        const LABEL = {
+          super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access',
+        };
+        badge.textContent = LABEL[me.trackerRole] || me.trackerRole || '';
+        badge.className = 'role-badge' +
+          (me.trackerRole === 'super_admin' ? ' is-super'
+            : me.trackerRole === 'admin' ? ' is-admin'
+            : me.trackerRole === 'finance' ? ' is-finance' : '');
+        badge.hidden = false;
+      }
+
+      /* The forms open only once the session is known: they read their
+         lists from the database as soon as they load. Always on the Forms
+         page -- the working memory is new for every visit. */
+      function openForms() {
+        fillPageBar();
+        const frame = $('appFrame');
+        if (frame.src) return;
+        frame.addEventListener('load', () => {
+          try { document.title = 'iEnergy | ' + frame.contentDocument.title; } catch (e) {}
+        });
+        // Once the first page is up, pull the big libraries into the cache.
+        frame.addEventListener('load', () => {
+          const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+          idle(() => {
+            for (const href of ['vendor/xlsx-js-style.min.js', 'vendor/fontkit.umd.min.js', 'vendor/bidi.min.js', 'vendor/pdf-lib.min.js']) {
+              const link = document.createElement('link');
+              link.rel = 'prefetch'; link.href = href; document.head.appendChild(link);
+            }
+          });
+        }, { once: true });
+        frame.src = 'forms.html';
+      }
+
+      window.addEventListener('pagehide', () => {
+        Object.keys(window.BankFormsMemory || {}).forEach((key) => delete window.BankFormsMemory[key]);
+      });
+      window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+
+      document.addEventListener('DOMContentLoaded', () => {
+        const logoutBtn = $('logoutBtn');
+        logoutBtn.addEventListener('click', () => {
+          logoutBtn.disabled = true;
+          logoutBtn.textContent = 'Signing out…';
+          IEnergyAuth.signOutAndLeave('../index.html');
+        });
+
+        IEnergyAuth.ensureAuth({
+          allowedRoles: ['finance'],
+          page: 'bank-forms',
+          homeHref: '../index.html',
+          onAuthed: openForms
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -7,7 +7,7 @@
   <title>IEnergy Portal</title>
   <link rel="icon" type="image/png" href="favicon.png?v=2" />
   <link rel="stylesheet" href="responsive.css?v=2" />
-  <link rel="stylesheet" href="home.css?v=25" />
+  <link rel="stylesheet" href="home.css?v=26" />
   <script src="theme.js?v=4"></script>
   <script src="print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -170,6 +170,13 @@
           <div class="tile-desc">Set a new password for your account.</div>
         </button>
 
+        <!-- Bank forms: the finance role (and super admins). Fills the
+             bank's own PDF forms and keeps suppliers and transactions. -->
+        <a class="tile" href="bank-forms/" data-page="bank-forms" data-role="finance">
+          <div class="tile-title">Bank Forms</div>
+          <div class="tile-desc">Fill bank transfers, cheques and payroll forms straight into the bank's own PDF.</div>
+        </a>
+
         <!-- Settings used to be a tab inside the tracker, where every
              admin could see it and only a super admin could change
              anything. It is its own tile now, shown to super admins
@@ -195,7 +202,7 @@
     </div>
   </main>
 
-  <script src="auth.js?v=18"></script>
+  <script src="auth.js?v=19"></script>
   <script src="dashboard.js?v=13"></script>
   <script>
     (function () {
@@ -237,12 +244,13 @@
 
 
         const LABEL = {
-          super_admin: 'Super admin', admin: 'Admin', user: 'User', no_access: 'No access',
+          super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access',
         };
         badge.textContent = LABEL[me.trackerRole] || me.trackerRole || '';
         badge.className = 'role-badge' +
           (me.trackerRole === 'super_admin' ? ' is-super'
-            : me.trackerRole === 'admin' ? ' is-admin' : '');
+            : me.trackerRole === 'admin' ? ' is-admin'
+            : me.trackerRole === 'finance' ? ' is-finance' : '');
         badge.hidden = false;
       }
 
@@ -260,7 +268,8 @@
         }
         if (el.dataset.role === 'super_admin') return trackerRole === 'super_admin';
         if (el.dataset.role === 'admin') return role === 'admin';
-        if (el.dataset.role === 'user') return trackerRole === 'user' || trackerRole === 'super_admin';
+        if (el.dataset.role === 'user') return trackerRole === 'user' || trackerRole === 'finance' || trackerRole === 'super_admin';
+        if (el.dataset.role === 'finance') return trackerRole === 'finance' || trackerRole === 'super_admin';
         return true;
       }
 

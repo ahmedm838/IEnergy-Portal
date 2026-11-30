@@ -10,7 +10,7 @@ import {
   startDocumentsPage, todayUTC, has, parseISO, arDate, toArabicDigits,
   amountDigits, installment, jobTitle, department, parseAmount, arMonth,
   isoOf,
-} from '../hr-documents/hr-documents.js?v=119'
+} from '../hr-documents/hr-documents.js?v=120'
 
 /* --- Salary advance with a guarantor (طلب سلفة بوجود ضامن) -------------- */
 

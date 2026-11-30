@@ -31,6 +31,9 @@
     super_admin: 'admin',
     admin: 'admin',
     user: 'user',
+    // Finance is a user with Bank forms on top: the same portal, and
+    // Settings > Page access decides the extra page.
+    finance: 'user',
     no_access: null,
   };
 
@@ -912,7 +915,9 @@
     function mayOpen(who) {
       if (!who || !who.role) return false;
       const byTable = canOpenPage(page, who.trackerRole);
-      return byTable === null ? allowedRoles.includes(who.role) : byTable;
+      if (byTable !== null) return byTable;
+      // A page can name a database role (finance) as well as a portal one.
+      return allowedRoles.includes(who.role) || allowedRoles.includes(who.trackerRole);
     }
 
     const authEl = $('auth');

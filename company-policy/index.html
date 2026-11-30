@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="../responsive.css?v=2" />
-  <link rel="stylesheet" href="../home.css?v=24" />
+  <link rel="stylesheet" href="../home.css?v=26" />
   <style>
     .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 
@@ -786,7 +786,7 @@
     })();
   </script>
 
-  <script src="../auth.js?v=18"></script>
+  <script src="../auth.js?v=19"></script>
   <script>
     (function () {
       'use strict';
@@ -805,7 +805,7 @@
         who.appendChild(name);
 
         const LABEL = {
-          super_admin: 'Super admin', admin: 'Admin', user: 'User', no_access: 'No access',
+          super_admin: 'Super admin', admin: 'Admin', finance: 'Finance', user: 'User', no_access: 'No access',
         };
         badge.textContent = LABEL[me.trackerRole] || me.trackerRole || '';
         badge.className = 'role-badge' +

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="workspace.js?v=67"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payroll Transfer Sheet</title>
+<meta name="description" content="Builds the payroll sheet and the bank transfer sheet from the monthly report.">
+<link rel="icon" type="image/png" href="favicon.png?v=67">
+<link rel="stylesheet" href="styles.css?v=67">
+</head>
+<body class="sheetpage">
+<header>
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=67" alt="iEnergy">
+  <a class="back" href="forms.html" title="All forms">&#8592;</a>
+  <div class="brand">
+    <div class="title">Payroll Transfer Sheet</div>
+    <div class="sub">Al Ahli Bank of Kuwait &ndash; Egypt &nbsp;&middot;&nbsp; from the monthly report</div>
+  </div>
+  <nav class="pagenav">
+    <a href="forms.html" class="on">Forms</a>
+    <a href="other-forms.html">Other forms</a>
+    <a href="banks.html">Banks</a>
+    <a href="suppliers.html">Suppliers</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="defaults.html">Default values</a>
+  </nav>
+  <div class="spacer"></div>
+  <button id="btnPayroll" type="button" class="primary" disabled>Export payroll sheet</button>
+  <button id="btnTransfer" type="button" class="primary" disabled>Export transfer sheet</button>
+</header>
+
+<main class="sheetMain">
+
+  <section class="step-block">
+    <h2 class="step">1 &middot; Employee list</h2>
+    <p class="hint" id="masterState">No employees yet.</p>
+    <div class="droprow">
+      <label class="drop wide" id="dropMaster">
+        <input type="file" id="fileMaster" accept=".xlsx,.xls" hidden>
+        <b>Employee list</b>
+        <span>Columns are read by header: Code, Employee Name, Title, Arabic Name, S.I. No., Bank Acc. No., Gross Salary, S.I. Basic Wage and S.I. Gross Wage. The transfer sheet uses the Arabic name.</span>
+        <span id="masterFileState" role="status"></span>
+      </label>
+    </div>
+    <div class="masterTools" hidden id="masterTools">
+      <button id="btnForget" type="button" class="mini">Clear uploaded files</button>
+      <span class="hint" id="masterDetail"></span>
+    </div>
+  </section>
+
+  <section class="step-block">
+    <h2 class="step">2 &middot; This month</h2>
+    <label class="drop wide" id="dropReport">
+      <input type="file" id="fileReport" accept=".xlsx,.xls" hidden>
+      <b>Monthly report</b>
+      <span>The attendance export. Allowances, incentive, bonus, adjustments, overtime, deducted hours and salary advances.</span>
+    </label>
+    <p class="hint" id="reportState"></p>
+  </section>
+
+  <section class="step-block" id="mismatchSection" hidden>
+    <h2 class="step">Employee mismatches <span class="count" id="mismatchCount"></span></h2>
+    <p class="hint">By default these employees are left out of both sheets. Tick <b>Payroll</b> to add one to the payroll sheet and <b>Bank transfer</b> to add one to the transfer sheet. Ticks reset when a file is uploaded again.</p>
+    <div class="tablewrap"><table id="tblMismatch"></table></div>
+  </section>
+
+  <section class="step-block" id="results" hidden>
+    <h2 class="step">3 &middot; Payroll sheet <span class="count" id="payrollCount"></span></h2>
+    <div class="tablewrap"><table id="tblPayroll"></table></div>
+
+    <h2 class="step">4 &middot; Transfer sheet <span class="count" id="transferCount"></span></h2>
+    <div class="tablewrap narrow"><table id="tblTransfer"></table></div>
+  </section>
+
+</main>
+
+<div id="toast"></div>
+
+<script src="vendor/xlsx-js-style.min.js"></script>
+<script src="gate.js?v=67"></script>
+<script src="payroll-calc.js?v=67"></script>
+<script src="payroll-sheet.js?v=67"></script>
+</body>
+</html>

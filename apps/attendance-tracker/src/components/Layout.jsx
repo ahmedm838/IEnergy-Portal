@@ -106,7 +106,7 @@ export default function Layout() {
             </div>
             <span className="hidden min-[400px]:inline-flex">
               <Badge tone={isSuperAdmin ? 'green' : isAdmin ? 'blue' : 'slate'}>
-                {isSuperAdmin ? 'Super admin' : isAdmin ? 'Admin' : 'User'}
+                {isSuperAdmin ? 'Super admin' : isAdmin ? 'Admin' : profile?.role === 'finance' ? 'Finance' : 'User'}
               </Badge>
             </span>
             <ThemeToggle />

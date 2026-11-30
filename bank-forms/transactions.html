@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="workspace.js?v=67"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transactions</title>
+<meta name="description" content="Every transfer saved from the bank transfer form.">
+<link rel="icon" type="image/png" href="favicon.png?v=67">
+<link rel="stylesheet" href="styles.css?v=67">
+</head>
+<body class="sheetpage">
+<header>
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=67" alt="iEnergy">
+  <a class="back" href="forms.html" title="All forms">&#8592;</a>
+  <div class="brand">
+    <div class="title">Transactions</div>
+    <div class="sub">Every transfer saved from the bank transfer form</div>
+  </div>
+  <nav class="pagenav">
+    <a href="forms.html">Forms</a>
+    <a href="other-forms.html">Other forms</a>
+    <a href="banks.html">Banks</a>
+    <a href="suppliers.html">Suppliers</a>
+    <a href="transactions.html" class="on">Transactions</a>
+    <a href="defaults.html">Default values</a>
+  </nav>
+  <div class="spacer"></div>
+  <span id="dirty" class="dirty" hidden>Unsaved changes</span>
+  <button id="btnClearFilters" type="button">Clear filters</button>
+  <button id="btnExport" type="button">Export</button>
+  <button id="btnSave" type="button">Save</button>
+</header>
+
+<main class="sheetMain">
+  <p class="hint" id="state"></p>
+  <div id="table"></div>
+  <p class="hint footnote">
+    Written here when you use <b>Save</b> or <b>Print</b> on the bank transfer form.
+    Save records the transfer; Print records it and makes the PDF.
+    Save writes the records to the portal database. Saved records reload automatically.
+  </p>
+</main>
+
+<div id="toast"></div>
+
+<script src="vendor/xlsx-js-style.min.js"></script>
+<script src="gate.js?v=67"></script>
+<script src="banks-seed.js?v=67"></script>
+<script src="list-files.js?v=67"></script>
+<script src="repo-workbooks.js?v=67"></script>
+<script src="repo-store.js?v=67"></script>
+<script src="data-lists.js?v=67"></script>
+<script src="unsaved.js?v=67"></script>
+<script src="column-widths.js?v=67"></script>
+<script src="transactions.js?v=67"></script>
+</body>
+</html>

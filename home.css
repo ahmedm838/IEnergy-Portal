@@ -758,6 +758,8 @@ body.home .container { max-width: none; padding-left: 20px; padding-right: 20px;
 .role-badge.is-admin { background: rgba(43, 124, 233, 0.16); color: #5b9bf3; }
 :root[data-theme='light'] .role-badge.is-super { color: #1b7a44; }
 :root[data-theme='light'] .role-badge.is-admin { color: #1f5fbf; }
+.role-badge.is-finance { background: rgba(214, 150, 30, 0.16); color: #e0a93a; }
+:root[data-theme='light'] .role-badge.is-finance { color: #9a6a0c; }
 
 @media (max-width: 720px) {
   .page-bar-who { max-width: 34vw; }

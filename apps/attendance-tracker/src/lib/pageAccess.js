@@ -20,11 +20,11 @@ const FRESH_MS = 2 * 60 * 1000
    themselves out of the page that sets this. */
 export const PAGES = [
   {
-    page: 'attendance-tracker', label: 'Attendance Tracker', defaults: ['user', 'admin'],
+    page: 'attendance-tracker', label: 'Attendance Tracker', defaults: ['user', 'finance', 'admin'],
     about: 'Attendance, adjustments, leave balances and payroll reports. Users get the Employee report only, for themselves and people below them in their sector.',
   },
   {
-    page: 'employee-report', label: 'Employee Report', defaults: ['user'],
+    page: 'employee-report', label: 'Employee Report', defaults: ['user', 'finance'],
     about: 'The Attendance Tracker\'s Employee report on its own tile: a user\'s own attendance and that of people below them in their sector.',
   },
   {
@@ -36,15 +36,15 @@ export const PAGES = [
     about: 'Contracts, renewals, hiring and leaving papers, certificates, warnings and investigations, filled from full records (national ID, wages).',
   },
   {
-    page: 'employee-documents', label: 'Employee Documents', defaults: ['user', 'admin'],
+    page: 'employee-documents', label: 'Employee Documents', defaults: ['user', 'finance', 'admin'],
     about: 'Requests: salary advance, financial grant, custody, penalty notice, hiring and purchase requests, performance evaluation. Any employee can be picked by name.',
   },
   {
-    page: 'company-structure', label: 'Company Structure', defaults: ['user', 'admin'],
+    page: 'company-structure', label: 'Company Structure', defaults: ['user', 'finance', 'admin'],
     about: 'Sectors and departments, with every employee\'s name, title and level.',
   },
   {
-    page: 'contacts-list', label: 'Contacts List', defaults: ['user', 'admin'],
+    page: 'contacts-list', label: 'Contacts List', defaults: ['user', 'finance', 'admin'],
     about: 'Work mobile, office number and email of every employee.',
   },
   {
@@ -52,7 +52,11 @@ export const PAGES = [
     about: 'Gross, tax, social insurance and net salary calculations. Shows no employee data.',
   },
   {
-    page: 'company-policy', label: 'Company Policy', defaults: ['user', 'admin'],
+    page: 'bank-forms', label: 'Bank Forms', defaults: ['finance'],
+    about: 'Bank transfers, cheques, deposits and payroll forms printed into the bank\'s own PDF, with the suppliers, banks and transactions lists (IBANs and account numbers).',
+  },
+  {
+    page: 'company-policy', label: 'Company Policy', defaults: ['user', 'finance', 'admin'],
     about: 'Company policies to read and download.',
   },
 ]

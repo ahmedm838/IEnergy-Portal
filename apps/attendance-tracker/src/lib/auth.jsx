@@ -389,7 +389,7 @@ export function AuthProvider({ children }) {
       profileLoading,
       isSuperAdmin: role === 'super_admin',
       isAdmin: role === 'admin' || role === 'super_admin',
-      canRead: role === 'admin' || role === 'super_admin' || role === 'user',
+      canRead: role === 'admin' || role === 'super_admin' || role === 'user' || role === 'finance',
       refreshProfile: () => loadProfile(session),
       signIn: async (identifier, password) =>
         supabase.auth.signInWithPassword({

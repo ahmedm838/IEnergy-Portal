@@ -9,6 +9,7 @@ import { Alert, Badge, Card, CardHeader, Td, Th } from './ui'
    access opens none and is not a column at all. */
 const ROLES = [
   ['user', 'User'],
+  ['finance', 'Finance'],
   ['admin', 'Admin'],
 ]
 
