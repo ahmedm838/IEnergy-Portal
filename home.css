@@ -849,9 +849,11 @@ body.home .container > .section { margin-top: 0; }
 /* Sized off the card's own width (cqi) so the dates fill it at any
    screen size. */
 .dash-period-controls .btn { flex-shrink: 0; padding: 0.3em 0.6em; font-size: clamp(14px, 7cqi, 28px); line-height: 1; }
-.dash-period-dates { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: clamp(15px, 8.6cqi, 34px); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-period-dates { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: clamp(15px, 8.6cqi, 34px); line-height: 1.15;
+  /* Same face as the main page tile titles (.tile-title). */
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; font-weight: 750; font-variant-numeric: normal; white-space: nowrap; }
 .dash-period-line { display: flex; align-items: baseline; gap: 0.4em; justify-content: space-between; }
-.dash-period-label { color: var(--muted); font-size: 0.5em; font-weight: 600; }
+.dash-period-label { color: var(--muted); font-size: 0.5em; font-weight: 750; }
 @media (max-width: 900px) {
   .dash-top-row { display: flex; flex-direction: column; }
   .dash-top-row .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
