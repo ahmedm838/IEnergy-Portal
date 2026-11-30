@@ -837,6 +837,7 @@ body.home .container > .section { margin-top: 0; }
 }
 .dash-period-card {
   grid-column: 9 / 11;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -844,11 +845,13 @@ body.home .container > .section { margin-top: 0; }
   background: var(--fill-1);
   padding: 10px 12px;
 }
-.dash-period-controls { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
-.dash-period-controls .btn { flex-shrink: 0; padding: 6px 12px; font-size: 16px; }
-.dash-period-dates { display: flex; flex-direction: column; gap: 4px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dash-period-line { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
-.dash-period-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.dash-period-controls { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 2cqi; margin-top: 4px; }
+/* Sized off the card's own width (cqi) so the dates fill it at any
+   screen size. */
+.dash-period-controls .btn { flex-shrink: 0; padding: 0.3em 0.6em; font-size: clamp(14px, 7cqi, 28px); line-height: 1; }
+.dash-period-dates { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: clamp(15px, 8.6cqi, 34px); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-period-line { display: flex; align-items: baseline; gap: 0.4em; justify-content: space-between; }
+.dash-period-label { color: var(--muted); font-size: 0.5em; font-weight: 600; }
 @media (max-width: 900px) {
   .dash-top-row { display: flex; flex-direction: column; }
   .dash-top-row .dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
