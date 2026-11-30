@@ -1,30 +1,123 @@
-/* Payroll Transfer Sheet.
+/* Payroll Transfer.
 
-   Upload the monthly report; the page builds the payroll sheet and the bank
-   transfer sheet and exports either as .xlsx.
+   The upload carries only Code, Name and Basic Salary. Everything else comes
+   from the portal for the chosen payroll period (21st to 20th, the same cycle
+   as the Attendance Tracker):
+     - the employee record: English and Arabic name, title, S.I. number,
+       S.I. basic wage and the bank account;
+     - the Attendance Tracker period report: allowances, incentive, bonus,
+       overtime, deducted days, late hours, penalties, variables and salary
+       advances;
+     - the Settings page: tax table, S.I. shares, personal exemption and the
+       late grace, through payroll-calc.js (the Salary Calculator's formulas).
 
-   The monthly report carries only what changes each month. Everything standing —
-   basic salary, insured wages, bank account — is read once from the employee
-   list (columns found by header) and held only in temporary memory. People are matched on employee
-   code, and the S.I. number is checked against it; a disagreement is reported
-   rather than quietly accepted.
+   The page builds the payroll sheet, the bank transfer sheet and the payroll
+   debit order letter for the transfer total. The upload is held only in the
+   workspace's memory; nothing is saved. */
 
-   Nothing is uploaded anywhere. The workbooks are parsed in the page and the
-   employee list is never saved in browser storage. */
-
-const { num, computeRow, DEFAULTS } = window.PAYROLL;
-const state = window.BankFormsMemory.payroll || (window.BankFormsMemory.payroll =
-  { master: {}, month: null, rows: [], mismatches: [], uploads: {}, payrollDuplicates: [] });
-/* What the user ticked for each mismatched employee: { key: {payroll, transfer} }.
-   Nothing ticked means the employee is left out of both sheets. */
-if (!state.choices) state.choices = {};
+const { num, computeMonth, settings } = window.PAYROLL;
+const state = window.BankFormsMemory.payrollTransfer || (window.BankFormsMemory.payrollTransfer =
+  { salaries: null, upload: null, portal: null, periodKey: '', rows: [], mismatches: [], choices: {}, debit: {} });
 
 const $ = id => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
-const money = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const whole = n => Math.round(n).toLocaleString('en-US');
+const money = n => (Math.abs(n) < 0.005 ? 0 : n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const codeKey = v => { const s = String(v ?? '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); return /^\d+$/.test(s) ? String(Number(s)) : s; };
+const clean = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
-/* ---------- reading workbooks ---------- */
+/* ---------- payroll period ---------- */
+const CYCLE_START = 21;
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dmy = iso => iso.split('-').reverse().join('-');
+function periodAt(delta){
+  const now = new Date();
+  const month = now.getMonth() + (now.getDate() >= CYCLE_START ? 1 : 0) + delta;
+  const from = new Date(now.getFullYear(), month - 1, CYCLE_START);
+  const to = new Date(now.getFullYear(), month, CYCLE_START - 1);
+  return { from: isoDate(from), to: isoDate(to), end: to,
+    label: to.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) };
+}
+function fillPeriods(){
+  const sel = $('periodSelect');
+  for (let delta = 0; delta >= -12; delta--){
+    const p = periodAt(delta);
+    const o = new Option(`${p.label} (${dmy(p.from)} → ${dmy(p.to)})`, `${p.from}|${p.to}`);
+    o.dataset.label = p.label;
+    sel.add(o);
+  }
+  // the latest period that has ended: the one paid this month
+  sel.value = state.periodKey || `${periodAt(-1).from}|${periodAt(-1).to}`;
+}
+function currentPeriod(){
+  const opt = $('periodSelect').selectedOptions[0];
+  const [from, to] = opt.value.split('|');
+  return { from, to, label: opt.dataset.label, key: opt.value };
+}
+
+/* ---------- portal data ---------- */
+const n0 = v => Number(v || 0);
+function portalPerson(r){
+  return {
+    id: r.employee_id || r.id, code: codeKey(r.code), nameEn: r.name || '', nameAr: r.arabic_name || '',
+    title: r.title || '', si: r.si_no || '', siBasic: r.si_basic_wage == null ? null : Number(r.si_basic_wage),
+    bank: String(r.bank_account || '').trim(), inReport: !!r.in_report,
+    allowances: n0(r.total_allowances), incentive: n0(r.incentive), bonus: n0(r.bonus),
+    salaryAdjustment: n0(r.adjustments), overtimeHours: n0(r.overtime), lateHours: n0(r.late_hours),
+    deductionDays: n0(r.deducted_days), penaltiesDays: n0(r.absence_penalties_only) + n0(r.other_penalties),
+    adjustmentDays: n0(r.adjusted_days), adjustmentHours: n0(r.adjusted_hours), advance: n0(r.salary_advance),
+  };
+}
+
+/* Until the payroll_transfer_data database function is in place, an admin
+   or super admin can still load what their own rights let them read. */
+async function loadFallback(supabase, per){
+  const [emps, statuses, report] = await Promise.all([
+    supabase.from('employees').select('id, code, name, arabic_name, title, si_no, si_basic_wage, status_id, is_active').eq('is_active', true).order('code'),
+    supabase.from('employee_statuses').select('id, in_payroll'),
+    supabase.rpc('report_monthly', { p_from: per.from, p_to: per.to, p_meal_rate: null, p_site_id: null }),
+  ]);
+  if (emps.error) throw emps.error;
+  if (report.error) throw report.error;
+  const out = new Map((statuses.data || []).filter(s => s.in_payroll === false).map(s => [s.id, true]));
+  const byId = new Map((report.data || []).map(r => [String(r.employee_id), r]));
+  return (emps.data || []).filter(e => !out.has(e.status_id)).map(e => {
+    const r = byId.get(String(e.id));
+    return Object.assign({}, r || {}, e, { employee_id: e.id, in_report: !!r, bank_account: '' });
+  });
+}
+
+let loadToken = 0;
+async function loadPortal(){
+  const per = currentPeriod(), token = ++loadToken;
+  if (state.periodKey !== per.key) state.choices = {};
+  state.periodKey = per.key;
+  state.portal = null; state.portalNote = '';
+  $('portalState').textContent = `Loading ${per.label} from the portal…`;
+  refresh();
+  try {
+    const supabase = await window.PAYROLL.client();
+    if (!settings.loaded) await window.PAYROLL.loadSettings().catch(() => { state.settingsNote = 'Could not read the Settings page; the built-in tax table and S.I. shares are used.'; });
+    let rows, note = '';
+    const res = await supabase.rpc('payroll_transfer_data', { p_from: per.from, p_to: per.to });
+    if (res.error){
+      if (!/payroll_transfer_data|PGRST202|42883|does not exist|schema cache/i.test(res.error.message + ' ' + res.error.code)) throw res.error;
+      rows = await loadFallback(supabase, per);
+      note = ' The payroll database update is not installed yet, so bank accounts are not available and only the employees you can see are loaded.';
+    } else rows = res.data || [];
+    if (token !== loadToken) return;
+    state.portal = { period: per, people: rows.map(portalPerson) };
+    state.portalNote = note;
+    const withReport = state.portal.people.filter(p => p.inReport).length;
+    $('portalState').textContent = `${state.portal.people.length} active employees in payroll, ${withReport} with attendance or variables in ${per.label} (${dmy(per.from)} → ${dmy(per.to)}).` + note;
+  } catch (err){
+    if (token !== loadToken) return;
+    $('portalState').textContent = 'Could not load from the portal: ' + (err && err.message ? err.message : err);
+  }
+  refresh();
+}
+
+/* ---------- the upload: Code, Name, Basic Salary ---------- */
 const readBook = file => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onerror = () => reject(new Error('could not read ' + file.name));
@@ -34,385 +127,267 @@ const readBook = file => new Promise((resolve, reject) => {
   };
   r.readAsArrayBuffer(file);
 });
-
 const grid = ws => XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-const isCode = v => /^\d{4,}$/.test(String(v).trim());
-
-/* The employee list gives every standing figure. Columns are found by their
-   header, so their order does not matter and extra columns are ignored. The
-   company template (sheet "Payroll 2026") has: Code, Employee Name, Title,
-   Arabic Name, S.I. No., Bank Acc. No., Gross Salary, S.I. Basic Wage and
-   S.I. Gross Wage. The Arabic name is what the transfer sheet shows. */
-const LIST_COLUMNS = {
-  code:   ['Code','Employee Code','الكود'],
-  nameEn: ['Employee Name','Name','English Name'],
-  title:  ['Title','Job Title','الوظيفة'],
-  nameAr: ['Arabic Name','Name (Arabic)','الاسم بالعربي','الاسم بالعربية','الاسم'],
-  si:     ['S.I. No.','SI','SI No','S.I. Number','SI Number','الرقم التأميني'],
-  bank:   ['Bank Acc. No.','Bank Account','Bank Account No.','Account Number','Account No.','رقم الحساب البنكي','رقم الحساب'],
-  basic:  ['Gross Salary','Basic Gross Salary','الأجر الشامل الأساسي'],
-  siBasic:['S.I. Basic Wage','SI Basic Wage'],
-  siGross:['S.I. Gross Wage','SI Gross Wage'],
+const label = v => String(v || '').toLowerCase().replace(/[^a-z0-9ء-ي]/g, '');
+const UPLOAD_COLUMNS = {
+  code:  ['Code', 'Employee Code', 'الكود', 'كود'],
+  name:  ['Name', 'Employee Name', 'English Name', 'الاسم', 'الاسم بالكامل'],
+  basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
 };
-const label = v => String(v || '').toLowerCase().replace(/[^a-z0-9\u0621-\u064a]/g, '');
-
-function readEmployeeList(wb){
+function readSalaries(wb){
   let found = null;
   for (const sheet of wb.SheetNames){
     const rows = grid(wb.Sheets[sheet]);
     const head = rows.slice(0, 30).findIndex(row => {
       const labels = row.map(label);
-      return LIST_COLUMNS.code.some(n => labels.includes(label(n)))
-          && LIST_COLUMNS.bank.some(n => labels.includes(label(n)));
+      return UPLOAD_COLUMNS.code.some(n => labels.includes(label(n))) && UPLOAD_COLUMNS.basic.some(n => labels.includes(label(n)));
     });
-    if (head !== -1){ found = { sheet, rows, head }; break; }
+    if (head !== -1){ found = { rows, head }; break; }
   }
-  if (!found) throw new Error('No header row with Code and Bank Acc. No. was found in the employee list.');
-  const { sheet: name, rows, head } = found;
-  const labels = rows[head].map(label), col = {};
-  for (const [key, names] of Object.entries(LIST_COLUMNS)){
+  if (!found) throw new Error('No header row with Code and Basic Salary was found.');
+  const { rows, head } = found, labels = rows[head].map(label), col = {};
+  for (const [key, names] of Object.entries(UPLOAD_COLUMNS)){
     col[key] = labels.findIndex(l => names.some(n => label(n) === l));
-    if (col[key] === -1) throw new Error('Employee list is missing column: ' + names[0]);
+    if (col[key] === -1) throw new Error('The salary list is missing column: ' + names[0]);
   }
-  const text = (r, key) => String(r[col[key]] ?? '').trim();
-  const people = {};
-  let seq = 0;
-  const duplicates = [];
+  const people = [];
   for (const r of rows.slice(head + 1)){
-    const code = text(r, 'code');
-    if (!isCode(code)) continue;
-    if (!text(r, 'nameEn') && !text(r, 'nameAr')) continue;    // totals and blank rows
-    if(people[code]) duplicates.push(code);
-    people[code] = {
-      code,
-      // the list's own row order, which is what both outputs follow: salary
-      // alone cannot reproduce it, since people on equal salaries have a settled
-      // order of their own
-      seq: seq++,
-      nameEn: text(r, 'nameEn'),
-      nameAr: text(r, 'nameAr'),
-      title:  text(r, 'title'),
-      si:     text(r, 'si'),
-      bank:   text(r, 'bank'),
-      basic:  num(r[col.basic]),
-      siBasic: num(r[col.siBasic]),
-      siGross: num(r[col.siGross]),
-    };
+    const code = codeKey(r[col.code]);
+    if (!/^\d+$/.test(code)) continue;          // totals and blank rows
+    people.push({ code, nameEn: String(r[col.name] ?? '').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]), seq: people.length });
   }
-  return { found: people, sheet: name, count: seq, duplicates };
+  if (!people.length) throw new Error('No employee rows were found in the salary list.');
+  return people;
 }
 
-/* The monthly report: this month's variable figures. */
-function readMonthlyReport(wb){
-  const normalise = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const aliases = {
-    code:['Code','Employee Code'], nameEn:['Name','Employee Name'], si:['S.I. No.','SI','SI Number','S.I. Number'],
-    allowances:['Total Allowances (EGP)','Total Allowances','Allowances','Allowances (EGP)'],
-    incentive:['Incentive (EGP)','Incentive'], bonus:['Bonus (EGP)','Bonus'],
-    adjustments:['Adjustments (EGP)','Adjustments'],
-    overtimeHrs:['Overtime (hrs)','Overtime Hours','Overtime Hrs'],
-    deductedHrs:['Total Deductions (hrs)','Deducted Hours','Deduction Hours','Deductions (hrs)'],
-    advance:['Salary Advance (EGP)','Salary Advance','Advance Loans','Advance','Advance (EGP)']
+/* ---------- putting the month together ---------- */
+/* A usable bank account has at least one non-zero digit. */
+const hasAccount = bank => /[1-9١-٩]/.test(String(bank || ''));
+const MIN_BASIC = 5500;
+
+function compute(up, emp){
+  const p = {
+    basic: up.basic, insurableBase: emp.siBasic || 0,
+    allowances: emp.allowances, incentive: emp.incentive, bonus: emp.bonus,
+    overtimeHours: emp.overtimeHours, deductionDays: emp.deductionDays, lateHours: emp.lateHours,
+    penaltiesDays: emp.penaltiesDays, adjustmentDays: emp.adjustmentDays, adjustmentHours: emp.adjustmentHours,
+    salaryAdjustment: emp.salaryAdjustment, medicalInsurance: 0, advanceLoan: emp.advance,
   };
-  let found;
-  for(const name of wb.SheetNames){
-    const rows=grid(wb.Sheets[name]);
-    const head=rows.findIndex(row=>{
-      const labels=row.map(normalise);
-      return aliases.code.some(v=>labels.includes(normalise(v))) && aliases.nameEn.some(v=>labels.includes(normalise(v)));
-    });
-    if(head!==-1){found={name,rows,head};break;}
-  }
-  if(!found) throw new Error('No employee header row found. Upload a monthly or period report with Code and Name columns.');
-  const {name,rows,head}=found, labels=rows[head].map(normalise), columns={};
-  for(const [key,names] of Object.entries(aliases)){
-    columns[key]=labels.findIndex(label=>names.some(n=>normalise(n)===label));
-    if(columns[key]===-1) throw new Error('Monthly report is missing column: '+names[0]);
-  }
-  let period='';
-  for(const row of rows.slice(0,head)) for(const value of row){
-    const match=String(value).match(/\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2}/i);
-    if(match) period=match[0];
-  }
-  const out=[];
-  for(const row of rows.slice(head+1)){
-    const code=String(row[columns.code] || '').trim();
-    if(!isCode(code)) continue;
-    const person={code,union:0,medical:0};
-    for(const [key,column] of Object.entries(columns)){
-      if(key==='code') continue;
-      person[key]=['nameEn','si'].includes(key)?String(row[column] || '').trim():num(row[column]);
-    }
-    out.push(person);
-  }
-  if(!out.length) throw new Error('No employee rows found in the monthly report.');
-  return {people:out,period,sheet:name};
+  const r = computeMonth(p);
+  r.paid = round2(r.paid);
+  return { p, r };
 }
 
-/* ---------- putting a month together ---------- */
-/* A usable bank account has at least one non-zero digit. Blank cells and
-   placeholders such as "-", "0", "N/A", "None" or "لا يوجد" do not count, so an
-   employee with one of those cannot be ticked into the transfer sheet. */
-const hasAccount = bank => /[1-9\u0661-\u0669]/.test(String(bank || ''));
-
-const NO_MONTH = {nameEn:'',si:'',allowances:0,incentive:0,bonus:0,adjustments:0,overtimeHrs:0,deductedHrs:0,advance:0,union:0,medical:0};
-
-/* Matched employees go into both sheets. A mismatched employee goes into a sheet
-   only when it is ticked for it in the mismatch table; nothing ticked, neither. */
+/* Clean rows go into both sheets. A mismatched row goes into a sheet only
+   when it is ticked for it; nothing ticked, neither. */
 function build(){
   state.rows = []; state.mismatches = [];
-  const choice = key => state.choices[key] || {payroll:false, transfer:false};
-  // emp/mv are what a row can be computed from; without an employee-list record
-  // there is no salary or account, so the row cannot go into either sheet
-  const mismatch = (source,emp,reason,calc) => {
-    const key = source+'|'+(emp.code||'')+'|'+(calc && calc.mv && calc.mv.code || '');
-    const m = {key,source,code:emp.code||'',name:emp.nameEn||'',bank:emp.bank||'',reason,
-      canPayroll:!!calc, canTransfer:!!(calc && hasAccount(calc.emp.bank) && calc.emp.nameAr)};
+  if (!state.salaries || !state.portal) return;
+  const choice = key => state.choices[key] || { payroll: false, transfer: false };
+  const push = (up, emp, inPayroll, inTransfer) => {
+    const { p, r } = compute(up, emp);
+    state.rows.push({ up, emp, p, r, inPayroll, inTransfer });
+  };
+  const mismatch = (source, who, reason, up, emp) => {
+    const key = source + '|' + (up ? up.code : '') + '|' + (emp ? emp.code : '');
+    let canPayroll = !!(up && emp && up.basic > 0), gross = null;
+    if (canPayroll){ gross = compute(up, emp).r.gross; if (gross < 0) canPayroll = false; }
+    const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr;
+    const m = { key, source, code: who.code, name: who.nameEn, bank: emp ? emp.bank : '', reason, canPayroll, canTransfer,
+      why: !up ? 'No basic salary in the upload' : !emp ? 'Not an active employee in the portal' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
     state.mismatches.push(m);
-    if(calc){
-      const c = choice(key);
-      const inPayroll = c.payroll, inTransfer = c.transfer && m.canTransfer;
-      if(inPayroll || inTransfer) state.rows.push(Object.assign({emp:calc.emp,mv:calc.mv,inPayroll,inTransfer},computeRow(calc.emp,calc.mv)));
+    if (canPayroll){
+      const c = choice(key), inPayroll = !!c.payroll, inTransfer = !!c.transfer && canTransfer;
+      if (inPayroll || inTransfer) push(up, emp, inPayroll, inTransfer);
     }
   };
-  const clean = value=>String(value||'').trim().toLowerCase().replace(/\s+/g,' ');
+
+  const portal = new Map(state.portal.people.map(e => [e.code, e]));
   const bankCounts = {};
-  Object.values(state.master).forEach(emp => {if(hasAccount(emp.bank))bankCounts[emp.bank]=(bankCounts[emp.bank]||0)+1;});
-  if(!state.month) return;
-  const counts = {}, seen = new Set(), reportCodes = new Set(state.month.people.map(mv=>mv.code));
-  state.month.people.forEach(emp=>{counts[emp.code]=(counts[emp.code]||0)+1;});
-  // list employees whose code is not in the report: a report row with an unknown
-  // code may still be one of them under a different code, matched by S.I. or name
-  const unmatched = Object.values(state.master).filter(emp=>!reportCodes.has(emp.code));
-  const claimed = new Set();
-  for(const mv of state.month.people){
-    if(seen.has(mv.code))continue;
-    seen.add(mv.code);
-    const emp = state.master[mv.code];
-    if(!emp){
-      const other = unmatched.find(e=>!claimed.has(e.code) && ((e.si && e.si===mv.si) || (e.nameEn && clean(e.nameEn)===clean(mv.nameEn))));
-      if(other){
-        claimed.add(other.code);
-        const reasons=[`Code is different: employee list ${other.code}, monthly report ${mv.code}`];
-        if(other.si!==mv.si)reasons.push(`S.I. number is different: employee list ${other.si || 'missing'}, monthly report ${mv.si || 'missing'}`);
-        if(clean(other.nameEn)!==clean(mv.nameEn))reasons.push(`Name is different: employee list "${other.nameEn}", monthly report "${mv.nameEn}"`);
-        mismatch('Employee list & monthly report',other,reasons.join('; '),{emp:other,mv});
-      } else mismatch('Monthly report',mv,'Not in the employee list');
-      continue;
+  state.portal.people.forEach(e => { if (hasAccount(e.bank)) bankCounts[e.bank] = (bankCounts[e.bank] || 0) + 1; });
+  const counts = {};
+  state.salaries.forEach(u => { counts[u.code] = (counts[u.code] || 0) + 1; });
+  const uploadCodes = new Set(state.salaries.map(u => u.code));
+  const unmatched = state.portal.people.filter(e => !uploadCodes.has(e.code));
+  const claimed = new Set(), seen = new Set();
+
+  for (const up of state.salaries){
+    if (seen.has(up.code)) continue;
+    seen.add(up.code);
+    let emp = portal.get(up.code);
+    const reasons = [];
+    if (!emp){
+      const other = unmatched.find(e => !claimed.has(e.code) && e.nameEn && clean(e.nameEn) === clean(up.nameEn));
+      if (!other){ mismatch('Salary list', up, 'Not an active employee in payroll in the portal', up, null); continue; }
+      claimed.add(other.code);
+      emp = other;
+      reasons.push(`Code is different: portal ${other.code}, salary list ${up.code}`);
     }
-    const reasons=[];
-    if(counts[mv.code]>1) reasons.push('Code appears more than once in the monthly report');
-    if(state.payrollDuplicates.includes(mv.code))reasons.push('Code appears more than once in the employee list');
-    if((emp.si || mv.si) && emp.si !== mv.si)reasons.push(`S.I. number is different: employee list ${emp.si || 'missing'}, monthly report ${mv.si || 'missing'}`);
-    if(emp.nameEn && mv.nameEn && clean(emp.nameEn)!==clean(mv.nameEn))reasons.push(`Name is different: employee list "${emp.nameEn}", monthly report "${mv.nameEn}"`);
-    if(!hasAccount(emp.bank))reasons.push(emp.bank ? `Bank account is not valid in the employee list: "${emp.bank}"` : 'Bank account is missing in the employee list');
-    else if(bankCounts[emp.bank]>1)reasons.push('Same bank account is used by more than one employee in the list');
-    if(!emp.nameAr)reasons.push('Arabic name is missing in the employee list');
-    if(reasons.length){mismatch('Employee list & monthly report',emp,reasons.join('; '),{emp,mv});continue;}
-    state.rows.push(Object.assign({emp,mv,inPayroll:true,inTransfer:true},computeRow(emp,mv)));
+    if (counts[up.code] > 1) reasons.push('Code appears more than once in the salary list');
+    if (up.nameEn && emp.nameEn && clean(up.nameEn) !== clean(emp.nameEn)) reasons.push(`Name is different: portal "${emp.nameEn}", salary list "${up.nameEn}"`);
+    if (!(up.basic > 0)) reasons.push(String(up.basicRaw ?? '').trim() ? `Basic salary is not a number: "${up.basicRaw}"` : 'Basic salary is missing');
+    else if (up.basic < MIN_BASIC) reasons.push(`Basic salary is below ${MIN_BASIC.toLocaleString('en-US')}`);
+    if (emp.siBasic == null || !(emp.siBasic > 0)) reasons.push('S.I. basic wage is missing in the portal (no insurance is taken)');
+    else if (emp.siBasic < settings.siMin || emp.siBasic > settings.siMax) reasons.push(`S.I. basic wage ${emp.siBasic.toLocaleString('en-US')} is outside the Settings range ${settings.siMin.toLocaleString('en-US')} – ${settings.siMax.toLocaleString('en-US')}`);
+    if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid in the portal: "${emp.bank}"` : 'Bank account is missing in the portal');
+    else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee in the portal');
+    if (!emp.nameAr) reasons.push('Arabic name is missing in the portal');
+    if (!emp.inReport) reasons.push(`No attendance or variables in ${state.portal.period.label}`);
+    if (up.basic > 0 && compute(up, emp).r.gross < 0) reasons.push('Gross salary is negative');
+    if (reasons.length){ mismatch('Portal & salary list', emp, reasons.join('; '), up, emp); continue; }
+    push(up, emp, true, true);
   }
-  unmatched.forEach(emp=>{
-    // not in this month's report: computed on the basic salary with no monthly figures
-    if(!claimed.has(emp.code))mismatch('Employee list',emp,'Not in the monthly report (no monthly figures)',{emp,mv:Object.assign({},NO_MONTH,{code:emp.code})});
+  unmatched.forEach(emp => {
+    if (!claimed.has(emp.code)) mismatch('Portal', emp, 'Active in the portal but not in the salary list (no basic salary)', null, emp);
   });
-  // both tables: highest paid salary first; equal salaries keep the list's order
-  state.rows.sort((a,b)=>(b.paid-a.paid) || ((a.emp.seq??1e9)-(b.emp.seq??1e9)));
+  // the salary list's own order
+  state.rows.sort((a, b) => a.up.seq - b.up.seq);
 }
 
-const payrollRows = () => state.rows.filter(r=>r.inPayroll);
+const payrollRows = () => state.rows.filter(r => r.inPayroll);
 
-/* ---------- tables ---------- */
+/* ---------- tables: what is shown is what is exported ---------- */
 const PAYROLL_COLS = [
-  ['الكود', 'Code',                  r => r.emp.code,    'text'],
-  ['الاسم بالكامل', 'Employee Name', r => r.emp.nameEn,  'text'],
-  ['الوظيفة', 'Title',               r => r.emp.title,   'text'],
-  ['الرقم التأميني', 'S.I. No.',     r => r.emp.si,      'text'],
-  ['رقم الحساب البنكي', 'Bank Acc. No.', r => r.emp.bank, 'text'],
-  ['الأجر الشامل الأساسي', 'Basic Gross Salary', r => r.emp.basic, 'num'],
-  ['البدلات', 'Allowances',          r => r.mv.allowances, 'num'],
-  ['الحافز', 'Incentive',            r => r.mv.incentive,  'num'],
-  ['مكافاة', 'Bonus',                r => r.mv.bonus,      'num'],
-  ['تسويات', 'Adjustments',          r => r.mv.adjustments,'num'],
-  ['الوقت الإضافي ساعات العمل', 'Overtime Hours', r => r.mv.overtimeHrs, 'num'],
-  ['خصم ساعات العمل', 'Deducted Hours', r => r.mv.deductedHrs, 'num'],
-  ['السلف المقدمة', 'Advance Loans', r => r.mv.advance,    'num'],
-  ['اشتراك النقابة', 'Union Membership', r => r.mv.union,  'num'],
-  ['التأمين الطبي الخاص', 'Medical Insurance', r => r.mv.medical, 'num'],
-  ['إجمالي الإضافات', 'Total Additions', r => r.additions, 'num'],
-  ['الخصومات الكلية', 'Total Deductions', r => r.deductions, 'num'],
-  ['الأجر الشامل', 'Gross Salary',   r => r.gross,    'num'],
-  ['أجر الاشتراك التأميني', 'S.I. Basic Wage', r => r.emp.siBasic, 'num'],
-  ['الأجر الشامل التأميني', 'S.I. Gross Wage', r => r.emp.siGross, 'num'],
-  ['حصة الموظف في التأمينات', 'S.I. Emp. Share', r => r.empShare, 'num'],
-  ['حصة الشركة في التأمينات', 'S.I. Com. Share', r => r.comShare, 'num'],
-  ['إجمالي الراتب الخاضع للضريبة', 'Taxable Salary', r => r.taxable, 'num'],
-  ['ض. كسب العمل', 'Salary Tax',     r => r.tax,      'num'],
-  ['صندوق الشهداء', 'Martyrs Tax',   r => r.martyrs,  'num'],
-  ['صافي الراتب', 'Net Salary',      r => r.net,      'num'],
-  ['الراتب النقدي', 'Paid Salary',   r => r.paid,     'num'],
+  ['الكود', 'Code',                         x => x.emp.code,           'text'],
+  ['الاسم بالكامل', 'Employee Name',        x => x.emp.nameEn,         'text'],
+  ['الاسم بالعربي', 'Arabic Name',          x => x.emp.nameAr,         'ar'],
+  ['الوظيفة', 'Title',                      x => x.emp.title,          'text'],
+  ['الرقم التأميني', 'S.I. No.',            x => x.emp.si,             'text'],
+  ['رقم الحساب البنكي', 'Bank Acc. No.',    x => x.emp.bank,           'text'],
+  ['الأجر الأساسي', 'Basic Salary',         x => x.p.basic,            'num'],
+  ['أجر الاشتراك التأميني', 'S.I. Basic Wage', x => x.p.insurableBase, 'num'],
+  ['البدلات', 'Allowances',                 x => x.p.allowances,       'num'],
+  ['الحافز', 'Incentive',                   x => x.p.incentive,        'num'],
+  ['مكافأة', 'Bonus',                       x => x.p.bonus,            'num'],
+  ['ساعات الوقت الإضافي', 'Overtime Hours', x => x.p.overtimeHours,    'qty'],
+  ['قيمة الوقت الإضافي', 'Overtime Value',  x => x.r.overtimeValue,    'num'],
+  ['إجمالي الإضافات', 'Total Additions',    x => x.r.totalAdditions,   'num'],
+  ['أيام التسوية', 'Adjusted Days',         x => x.p.adjustmentDays,   'qty'],
+  ['ساعات التسوية', 'Adjusted Hours',       x => x.p.adjustmentHours,  'qty'],
+  ['تسوية الراتب', 'Salary Adjustment',     x => x.p.salaryAdjustment, 'num'],
+  ['إجمالي المتغيرات', 'Total Variables',   x => x.r.totalVariables,   'num'],
+  ['أيام الخصم', 'Deducted Days',           x => x.p.deductionDays,    'qty'],
+  ['خصومات الراتب', 'Payroll Deductions',   x => x.r.payrollDeductions,'num'],
+  ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
+  ['حصة الموظف في التأمينات', 'S.I. Emp. Share', x => x.r.siEmployee, 'num'],
+  ['حصة الشركة في التأمينات', 'S.I. Com. Share', x => x.r.siCompany,  'num'],
+  ['الراتب الخاضع للضريبة', 'Taxable Salary', x => x.r.taxable,        'num'],
+  ['ض. كسب العمل', 'Salary Tax',            x => x.r.taxes,            'num'],
+  ['صندوق الشهداء', 'Martyrs Fund',         x => x.r.funds,            'num'],
+  ['صافي الراتب', 'Net Salary',             x => x.r.net,              'num'],
+  ['أيام الجزاءات', 'Penalty Days',         x => x.p.penaltiesDays,    'qty'],
+  ['ساعات التأخير المخصومة', 'Late Hours Deducted', x => x.r.lateDeductedHours, 'qty'],
+  ['خصومات أخرى', 'Other Deductions',       x => x.r.otherDeductions,  'num'],
+  ['السلف', 'Salary Advance',               x => x.p.advanceLoan,      'num'],
+  ['الراتب النقدي', 'Paid Salary',          x => x.r.paid,             'num'],
 ];
-
-const WHOLE_COLUMNS = new Set(['Allowances','Incentive','Bonus','Adjustments','Advance Loans','S.I. Basic Wage','S.I. Gross Wage','Net Salary','Paid Salary']);
-const payrollNumber = (value, heading) => WHOLE_COLUMNS.has(heading) ? whole(value) : money(value);
-
-const SUMMED = new Set(PAYROLL_COLS.map((c, i) => i).filter(i => {
-  const h = PAYROLL_COLS[i][1];
-  return !['Code','Employee Name','Title','S.I. No.','Bank Acc. No.','Taxable Salary'].includes(h);
-}));
+const NUMERIC = k => k === 'num' || k === 'qty';
+const showValue = (v, kind) => kind === 'num' ? (Math.abs(v) < 0.005 ? '–' : money(v))
+  : kind === 'qty' ? (v ? String(round2(v)) : '–') : (v ?? '');
+// every figure is totalled except the taxable salary, which is not a payment
+const SUMMED = new Set(PAYROLL_COLS.map((c, i) => i).filter(i => NUMERIC(PAYROLL_COLS[i][3]) && PAYROLL_COLS[i][1] !== 'Taxable Salary'));
+const colTotal = (rows, i) => rows.reduce((s, r) => s + (PAYROLL_COLS[i][2](r) || 0), 0);
 
 function renderPayroll(){
-  const t = $('tblPayroll');
-  t.innerHTML = '';
-  const thead = el('thead');
-  const hr = el('tr');
-  PAYROLL_COLS.forEach(c => {
-    const th = el('th');
-    th.appendChild(el('span', 'ar', c[0]));
-    th.appendChild(el('span', 'en', c[1]));
-    hr.appendChild(th);
-  });
-  thead.appendChild(hr);
-  t.appendChild(thead);
-
-  const rows = payrollRows();
-  const tb = el('tbody');
+  const t = $('tblPayroll'); t.replaceChildren();
+  const thead = el('thead'), hr = el('tr');
+  PAYROLL_COLS.forEach(c => { const th = el('th'); th.append(el('span', 'ar', c[0]), el('span', 'en', c[1])); hr.appendChild(th); });
+  thead.appendChild(hr); t.appendChild(thead);
+  const rows = payrollRows(), tb = el('tbody');
   for (const r of rows){
     const tr = el('tr');
-    PAYROLL_COLS.forEach(([, head, get, kind]) => {
-      const v = get(r);
-      const td = el('td', kind === 'num' ? 'n' : null, kind === 'num' ? (v ? payrollNumber(v, head) : '–') : v);
+    PAYROLL_COLS.forEach(([, , get, kind]) => {
+      const td = el('td', NUMERIC(kind) ? 'n' : kind === 'ar' ? 'ar-cell' : null, showValue(get(r), kind));
+      if (kind === 'ar') td.dir = 'rtl';
       tr.appendChild(td);
     });
     tb.appendChild(tr);
   }
   t.appendChild(tb);
-
-  const tf = el('tfoot');
-  const fr = el('tr');
-  PAYROLL_COLS.forEach(([, head, get, kind], i) => {
-    if (i === 0){ fr.appendChild(el('td', null, '')); return; }
-    if (i === 1){ fr.appendChild(el('td', null, 'Number of Employees')); return; }
-    if (i === 2){ fr.appendChild(el('td', 'n', String(rows.length))); return; }
-    if (kind === 'num' && SUMMED.has(i)){
-      const total = rows.reduce((s, r) => s + (get(r) || 0), 0);
-      fr.appendChild(el('td', 'n', total ? payrollNumber(total, head) : '–'));
-    } else fr.appendChild(el('td', null, ''));
+  const tf = el('tfoot'), fr = el('tr');
+  PAYROLL_COLS.forEach(([, , , kind], i) => {
+    if (i === 1) fr.appendChild(el('td', null, 'Number of Employees'));
+    else if (i === 2) fr.appendChild(el('td', 'n', String(rows.length)));
+    else if (SUMMED.has(i)) fr.appendChild(el('td', 'n', showValue(colTotal(rows, i), kind)));
+    else fr.appendChild(el('td', null, ''));
   });
-  tf.appendChild(fr);
-  t.appendChild(tf);
-
+  tf.appendChild(fr); t.appendChild(tf);
   $('payrollCount').textContent = rows.length + ' employees';
+  const s = settings;
+  $('calcNote').textContent = `Salary Calculator formulas with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h, overtime ×1.5, day = basic ÷ 30.` + (state.settingsNote ? ' ' + state.settingsNote : '');
 }
 
 function transferRows(){
-  return state.rows.filter(r=>r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr).map((r, i) => ({
-    serial: String(i + 1).padStart(2, '0'),
-    name: r.emp.nameAr,    // the transfer sheet uses Arabic names only
-    bank: r.emp.bank,
-    salary: r.paid,
+  return state.rows.filter(r => r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr).map((r, i) => ({
+    serial: String(i + 1).padStart(2, '0'), name: r.emp.nameAr, bank: r.emp.bank, salary: r.r.paid,
   }));
 }
+const transferTotal = () => round2(transferRows().reduce((s, r) => s + r.salary, 0));
 
 function renderTransfer(){
-  const t = $('tblTransfer');
-  t.innerHTML = '';
-  const thead = el('thead');
-  const hr = el('tr');
-  ['Serial','Full Name','Account Number','Salary'].forEach(h => hr.appendChild(el('th', null, h)));
-  thead.appendChild(hr);
-  t.appendChild(thead);
-
-  const tb = el('tbody');
-  const rows = transferRows();
+  const t = $('tblTransfer'); t.replaceChildren();
+  const thead = el('thead'), hr = el('tr');
+  ['Serial', 'Full Name', 'Account Number', 'Salary'].forEach(h => hr.appendChild(el('th', null, h)));
+  thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody'), rows = transferRows();
   for (const r of rows){
     const tr = el('tr');
     tr.appendChild(el('td', null, r.serial));
-    const nm = el('td', 'ar-cell', r.name); nm.dir = 'auto';
-    tr.appendChild(nm);
+    const nm = el('td', 'ar-cell', r.name); nm.dir = 'rtl'; tr.appendChild(nm);
     tr.appendChild(el('td', 'n', r.bank));
-    tr.appendChild(el('td', 'n', whole(r.salary)));
+    tr.appendChild(el('td', 'n', money(r.salary)));
     tb.appendChild(tr);
   }
   t.appendChild(tb);
-
-  const tf = el('tfoot');
-  const fr = el('tr');
-  fr.appendChild(el('td', null, ''));
-  fr.appendChild(el('td', 'n', String(rows.length)));
-  fr.appendChild(el('td', null, 'Total'));
-  fr.appendChild(el('td', 'n', whole(rows.reduce((s, r) => s + r.salary, 0))));
-  tf.appendChild(fr);
-  t.appendChild(tf);
-
+  const tf = el('tfoot'), fr = el('tr');
+  fr.append(el('td', null, ''), el('td', 'n', String(rows.length)), el('td', null, 'Total'), el('td', 'n', money(transferTotal())));
+  tf.appendChild(fr); t.appendChild(tf);
   $('transferCount').textContent = rows.length + ' employees';
 }
 
 /* ---------- exports ---------- */
-function monthLabel(){
-  const p = (state.month && state.month.period) || '';
-  const m = p.match(/to\s+(\d{4})-(\d{2})-\d{2}/);
-  if (!m) return 'payroll';
-  const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-  return names[Number(m[2]) - 1] + ' ' + m[1];
-}
+function monthLabel(){ return state.portal ? state.portal.period.label : 'payroll'; }
 
 function styleExport(ws, rowCount, columnCount, headerRows, centered){
-  for(let r=0;r<rowCount;r++) for(let c=0;c<columnCount;c++){
-    const address=XLSX.utils.encode_cell({r,c});
-    const cell=ws[address] || (ws[address]={t:'s',v:''});
-    const header=r<headerRows, total=r===rowCount-1;
-    cell.s={
-      font:{name:'Arial',sz:11,bold:header || total,color:{rgb:header?'FFFFFF':'1A2233'}},
-      alignment:{horizontal:header || centered.includes(c)?'center':cell.t==='n'?'right':'left',vertical:'center',wrapText:header},
-      fill:{patternType:'solid',fgColor:{rgb:header?'1F5FA9':total?'DCE8F5':r%2?'F3F6FB':'FFFFFF'}},
-      border:{bottom:{style:total?'double':'thin',color:{rgb:'D8DEE8'}}}
+  for (let r = 0; r < rowCount; r++) for (let c = 0; c < columnCount; c++){
+    const address = XLSX.utils.encode_cell({ r, c });
+    const cell = ws[address] || (ws[address] = { t: 's', v: '' });
+    const header = r < headerRows, total = r === rowCount - 1;
+    cell.s = {
+      font: { name: 'Arial', sz: 11, bold: header || total, color: { rgb: header ? 'FFFFFF' : '1A2233' } },
+      alignment: { horizontal: header || centered.includes(c) ? 'center' : cell.t === 'n' ? 'right' : 'left', vertical: 'center', wrapText: header },
+      fill: { patternType: 'solid', fgColor: { rgb: header ? '1F5FA9' : total ? 'DCE8F5' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
+      border: { bottom: { style: total ? 'double' : 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!rows']=Array.from({length:rowCount},(_,r)=>({hpt:18}));
+  ws['!rows'] = Array.from({ length: rowCount }, () => ({ hpt: 18 }));
 }
 
-/* Totals-row cells as live formulas. The range ends at INDEX(col:col,ROW()-1), the row just above
-   the total, so rows inserted or deleted anywhere (even right above the total) stay counted.
-   The computed value is kept as the cached result so the sheet shows numbers before recalculation. */
+/* Totals as live formulas that end at the row just above the total, so rows
+   added or removed anywhere stay counted. The computed value is cached. */
 function totalCell(ws, r, c, firstDataRow, fn, cached, sourceCol = c){
   const col = XLSX.utils.encode_col(sourceCol);
-  const address = XLSX.utils.encode_cell({r, c});
-  ws[address] = { t:'n', v:cached, f:`${fn}(${col}${firstDataRow}:INDEX(${col}:${col},ROW()-1))` };
+  ws[XLSX.utils.encode_cell({ r, c })] = { t: 'n', v: cached, f: `${fn}(${col}${firstDataRow}:INDEX(${col}:${col},ROW()-1))` };
 }
 
 function exportPayroll(){
   const rows = payrollRows();
-  const aoa = [
-    PAYROLL_COLS.map(c => c[0]),
-    PAYROLL_COLS.map(c => c[1]),
-  ];
-  for (const r of rows){
-    aoa.push(PAYROLL_COLS.map(([, , get, kind]) => {
-      const v = get(r);
-      return kind === 'num' ? Number((v || 0).toFixed(2)) : v;
-    }));
-  }
-  const foot = PAYROLL_COLS.map(([, , get, kind], i) => {
-    if (i === 1) return 'Number of Employees';
-    if (i === 2) return rows.length;
-    if (kind === 'num' && SUMMED.has(i))
-      return Number(rows.reduce((s, r) => s + (get(r) || 0), 0).toFixed(2));
-    return '';
-  });
+  const aoa = [PAYROLL_COLS.map(c => c[0]), PAYROLL_COLS.map(c => c[1])];
+  for (const r of rows) aoa.push(PAYROLL_COLS.map(([, , get, kind]) => NUMERIC(kind) ? round2(get(r) || 0) : (get(r) ?? '')));
+  const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'Number of Employees' : i === 2 ? rows.length : SUMMED.has(i) ? round2(colTotal(rows, i)) : '');
   aoa.push(foot);
-
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const totalRow = aoa.length - 1;   // data starts on Excel row 3 (two heading rows)
-  PAYROLL_COLS.forEach(([, , , kind], i) => {
-    if (i === 2) totalCell(ws, totalRow, i, 3, 'COUNTA', rows.length, 0);        // number of employees = codes in column A
-    else if (kind === 'num' && SUMMED.has(i)) totalCell(ws, totalRow, i, 3, 'SUM', foot[i]);
+  const totalRow = aoa.length - 1;   // data starts on Excel row 3
+  PAYROLL_COLS.forEach((c, i) => {
+    if (i === 2) totalCell(ws, totalRow, i, 3, 'COUNTA', rows.length, 0);
+    else if (SUMMED.has(i)) totalCell(ws, totalRow, i, 3, 'SUM', foot[i]);
   });
-  for(let row=2;row<aoa.length;row++) PAYROLL_COLS.forEach((col,index)=>{
-    const cell=ws[XLSX.utils.encode_cell({r:row,c:index})];
-    if(col[3]==='num' && cell && cell.t==='n')cell.z=WHOLE_COLUMNS.has(col[1])?'#,##0':'#,##0.00';
+  for (let row = 2; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
+    if (cell && cell.t === 'n' && NUMERIC(c[3]) && !(row === totalRow && i === 2)) cell.z = c[3] === 'num' ? '#,##0.00' : 'General';
   });
-  styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, [0,1,3,4]);
-  ws['!cols'] = PAYROLL_COLS.map((c, i) => ({ wch: i === 1 ? 28 : i === 2 ? 24 : 14 }));
+  styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, [0, 4, 5]);
+  ws['!cols'] = PAYROLL_COLS.map((c, i) => ({ wch: i === 1 || i === 2 ? 28 : i === 3 ? 24 : 14 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
   XLSX.writeFile(wb, `Payroll Sheet - ${monthLabel()}.xlsx`);
@@ -421,16 +396,15 @@ function exportPayroll(){
 
 function exportTransfer(){
   const rows = transferRows();
-  const aoa = [['Serial','Full Name','Account Number','Salary']];
-  for (const r of rows) aoa.push([r.serial, r.name, r.bank, Number(r.salary.toFixed(2))]);
-  aoa.push(['', rows.length, 'Total', Number(rows.reduce((s, r) => s + r.salary, 0).toFixed(2))]);
-
+  const aoa = [['Serial', 'Full Name', 'Account Number', 'Salary']];
+  for (const r of rows) aoa.push([r.serial, r.name, r.bank, r.salary]);
+  aoa.push(['', rows.length, 'Total', transferTotal()]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const totalRow = aoa.length - 1;   // data starts on Excel row 2
-  totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);                     // number of employees (names)
-  totalCell(ws, totalRow, 3, 2, 'SUM', aoa[totalRow][3]);                   // total salary
-  for(let row=1;row<aoa.length;row++){const cell=ws['D'+(row+1)];if(cell && cell.t==='n')cell.z='#,##0';}
-  styleExport(ws, aoa.length, 4, 1, [0,1,2]);
+  const totalRow = aoa.length - 1;
+  totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);
+  totalCell(ws, totalRow, 3, 2, 'SUM', aoa[totalRow][3]);
+  for (let row = 1; row < aoa.length; row++){ const cell = ws['D' + (row + 1)]; if (cell && cell.t === 'n') cell.z = '#,##0.00'; }
+  styleExport(ws, aoa.length, 4, 1, [0, 1, 2]);
   ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 14 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Transfer');
@@ -438,46 +412,146 @@ function exportTransfer(){
   flash('Saved the transfer sheet.');
 }
 
+/* ---------- payroll debit order ---------- */
+const DEBIT = window.FORM_DEFS['payroll-debit-order'];
+const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const arDigits = s => String(s).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+const todayDmy = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
+const amountText = n => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const EDITABLE_DEBIT = ['accountNo', 'branch', 'signatory', 'date', 'month'];
+
+function debitMonth(){
+  if (!state.portal) return '';
+  const [y, m] = state.portal.period.to.split('-').map(Number);
+  return AR_MONTHS[m - 1] + ' ' + arDigits(y);
+}
+
+/* Account, branch, signatory and date start from Default values (or the
+   form's own default), the month from the period; the user may change them. */
+function debitDefaults(){
+  const saved = (window.LISTS && LISTS.formDefaults('payroll-debit-order').values) || {};
+  const out = {};
+  for (const id of ['accountNo', 'branch', 'signatory', 'date']){
+    const f = DEBIT.fields.find(x => x.id === id), custom = saved[id];
+    out[id] = custom ? (custom.today ? todayDmy() : custom.value || '') : (f.today ? todayDmy() : (f.def || ''));
+  }
+  return out;
+}
+
+function debitValues(){
+  const total = transferTotal();
+  const amount = total > 0 ? amountText(total) : '';
+  return Object.assign({}, state.debit.values, {
+    amount, amountWords: amount ? amountInWordsArBare(amount) : '',
+  });
+}
+
+function buildDebitFields(){
+  const mount = $('debitFields');
+  if (mount.childElementCount) return;
+  if (!state.debit.values) state.debit.values = Object.assign(debitDefaults(), { month: '' });
+  for (const f of DEBIT.fields){
+    const row = el('div', 'row'), lab = el('label', 'lbl', f.label);
+    lab.htmlFor = 'debit-' + f.id; row.appendChild(lab);
+    let input;
+    if (f.type === 'select'){
+      input = el('select'); input.add(new Option('— select —', ''));
+      f.options.forEach(o => input.add(new Option(o, o)));
+    } else if (f.multi){ input = el('textarea'); input.rows = 2; }
+    else { input = el('input'); input.type = 'text'; }
+    input.id = 'debit-' + f.id; input.dir = f.latin ? 'ltr' : 'rtl';
+    if (f.hint) input.placeholder = f.hint;
+    if (!EDITABLE_DEBIT.includes(f.id)){ input.readOnly = true; input.title = f.id === 'amount' ? 'The transfer sheet total' : 'Written from the amount'; }
+    else input.addEventListener('input', () => { state.debit.values[f.id] = input.value; state.debit.edited = true; if (f.id === 'month') state.debit.monthTouched = true; renderDebit(); });
+    if (f.type === 'select') input.addEventListener('change', () => { state.debit.values[f.id] = input.value; state.debit.monthTouched = true; renderDebit(); });
+    row.appendChild(input); mount.appendChild(row);
+  }
+  const reset = el('button', 'mini', 'Reset to default values'); reset.type = 'button';
+  reset.addEventListener('click', () => { state.debit.values = Object.assign(debitDefaults(), { month: debitMonth() }); state.debit.monthTouched = false; state.debit.edited = false; syncDebitInputs(); renderDebit(); });
+  mount.appendChild(reset);
+}
+
+function syncDebitInputs(){
+  const v = debitValues();
+  for (const f of DEBIT.fields){
+    const input = $('debit-' + f.id);
+    if (!input || document.activeElement === input) continue;
+    if (f.type === 'select' && v[f.id] && !Array.from(input.options).some(o => o.value === v[f.id])) input.add(new Option(v[f.id], v[f.id]));
+    input.value = v[f.id] || '';
+  }
+}
+
+function renderDebit(){
+  const show = transferRows().length > 0;
+  $('debitSection').hidden = !show;
+  if (!show) return;
+  buildDebitFields();
+  if (!state.debit.monthTouched) state.debit.values.month = debitMonth();
+  syncDebitInputs();
+  const v = debitValues();
+  const missing = DEBIT.fields.filter(f => f.required && !String(v[f.id] || '').trim());
+  missing.forEach(f => $('debit-' + f.id).classList.add('bad'));
+  DEBIT.fields.filter(f => !missing.includes(f)).forEach(f => $('debit-' + f.id).classList.remove('bad'));
+  $('btnPrintDebit').disabled = !!missing.length;
+  $('debitState').textContent = missing.length ? 'Fill in: ' + missing.map(f => f.label.split(' — ').pop()).join(', ') : '';
+  const frame = $('debitPreview'), wrap = $('debitPreviewWrap');
+  const width = DEBIT.page.w * 4 / 3, height = DEBIT.page.h * 4 / 3;
+  const scale = (wrap.clientWidth || 420) / width;
+  frame.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;border:0;background:#fff;transform:scale(${scale});transform-origin:top left`;
+  wrap.style.height = (height * scale) + 'px';
+  const html = payrollLetterHtml(v, DEBIT.fontSize || 16);
+  if (frame.srcdoc !== html) frame.srcdoc = html;
+}
+
+function printDebit(){
+  const frame = $('printFrame');
+  frame.onload = async () => {
+    try { await frame.contentDocument.fonts.ready; } catch(e){}
+    frame.contentWindow.focus(); frame.contentWindow.print();
+  };
+  frame.removeAttribute('src');
+  frame.srcdoc = payrollLetterHtml(debitValues(), DEBIT.fontSize || 16);
+}
+
 /* ---------- screen ---------- */
 function refresh(){
-  const people=Object.keys(state.master);
-  $('masterState').textContent=people.length ? `${people.length} employees loaded for this workspace.` : 'Upload the employee list to start.';
-  $('masterTools').hidden=!Object.keys(state.uploads).length;
-  $('masterDetail').textContent='Temporary only. All data clears when the workspace is refreshed or closed.';
-  for(const [key,id] of [['payroll','masterFileState'],['report','reportState']]){
-    const file=state.uploads[key];
-    $(id).textContent=file ? `${file.name} — ${file.count} employees` : 'No file uploaded.';
-  }
+  const up = state.upload;
+  $('salaryState').textContent = up ? `${up.name} — ${up.count} employees` : 'No file uploaded.';
+  $('masterTools').hidden = !up;
   build();
-  const ready=state.rows.length>0;
-  $('results').hidden=!ready; $('btnPayroll').disabled=!payrollRows().length;
-  $('btnTransfer').disabled=!transferRows().length;
-  if(ready){renderPayroll();renderTransfer();}
-  const table=$('tblMismatch');table.replaceChildren();
-  const head=el('thead'),hr=el('tr');
-  ['Payroll','Bank transfer','Source','Employee code','Employee name','Account','Reason'].forEach(label=>hr.appendChild(el('th',null,label)));
-  head.appendChild(hr);table.appendChild(head);
-  const body=el('tbody');
-  state.mismatches.forEach(row=>{
-    const tr=el('tr'), picked=state.choices[row.key] || {payroll:false,transfer:false};
-    for(const [kind,allowed,why] of [
-      ['payroll',row.canPayroll,'Not in the employee list, so there is no salary to calculate'],
-      ['transfer',row.canTransfer,row.canPayroll?'No valid bank account or Arabic name in the employee list':'Not in the employee list, so there is no salary or account']]){
-      const td=el('td','pick'), box=el('input');
-      box.type='checkbox'; box.checked=allowed && !!picked[kind]; box.disabled=!allowed;
-      box.setAttribute('aria-label',(kind==='payroll'?'Add to payroll sheet: ':'Add to transfer sheet: ')+(row.name||row.code));
-      if(!allowed)td.title=why;
-      box.addEventListener('change',()=>{
-        state.choices[row.key]=Object.assign({payroll:false,transfer:false},state.choices[row.key],{[kind]:box.checked});
+  const ready = state.rows.length > 0;
+  $('results').hidden = !ready;
+  $('btnPayroll').disabled = !payrollRows().length;
+  $('btnTransfer').disabled = !transferRows().length;
+  if (ready){ renderPayroll(); renderTransfer(); }
+  renderDebit();
+
+  const table = $('tblMismatch'); table.replaceChildren();
+  const head = el('thead'), hr = el('tr');
+  ['Payroll', 'Bank transfer', 'Source', 'Employee code', 'Employee name', 'Account', 'Reason'].forEach(l => hr.appendChild(el('th', null, l)));
+  head.appendChild(hr); table.appendChild(head);
+  const body = el('tbody');
+  state.mismatches.forEach(row => {
+    const tr = el('tr'), picked = state.choices[row.key] || { payroll: false, transfer: false };
+    for (const [kind, allowed, why] of [
+      ['payroll', row.canPayroll, row.why],
+      ['transfer', row.canTransfer, row.canPayroll ? 'No valid bank account or Arabic name in the portal' : row.why]]){
+      const td = el('td', 'pick'), box = el('input');
+      box.type = 'checkbox'; box.checked = allowed && !!picked[kind]; box.disabled = !allowed;
+      box.setAttribute('aria-label', (kind === 'payroll' ? 'Add to payroll sheet: ' : 'Add to transfer sheet: ') + (row.name || row.code));
+      if (!allowed) td.title = why;
+      box.addEventListener('change', () => {
+        state.choices[row.key] = Object.assign({ payroll: false, transfer: false }, state.choices[row.key], { [kind]: box.checked });
         refresh();
       });
-      td.appendChild(box);tr.appendChild(td);
+      td.appendChild(box); tr.appendChild(td);
     }
-    ['source','code','name','bank','reason'].forEach(key=>tr.appendChild(el('td',null,row[key])));
+    ['source', 'code', 'name', 'bank', 'reason'].forEach(k => tr.appendChild(el('td', null, row[k])));
     body.appendChild(tr);
   });
-  table.appendChild(body);$('mismatchSection').hidden=!state.mismatches.length;
-  $('mismatchCount').textContent=state.mismatches.length+' mismatches';
+  table.appendChild(body);
+  $('mismatchSection').hidden = !state.mismatches.length;
+  $('mismatchCount').textContent = state.mismatches.length + ' mismatches';
 }
 
 let flashTimer = null;
@@ -499,33 +573,35 @@ function hookDrop(dropId, inputId, handler){
     finally { drop.classList.remove('busy'); input.value = ''; }
   };
   input.addEventListener('change', () => take(input.files[0]));
-  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => take(e.dataTransfer.files[0]));
 }
 
 async function boot(){
   await setupGate();
-
-
-  hookDrop('dropMaster','fileMaster',async file=>{
-    const parsed=readEmployeeList(await readBook(file));
-    if(!parsed.count)throw new Error(`No employees found in ${file.name}`);
-    state.master=parsed.found;state.payrollDuplicates=parsed.duplicates;
-    state.uploads.payroll={name:file.name,count:parsed.count};state.choices={};refresh();
+  fillPeriods();
+  hookDrop('dropSalaries', 'fileSalaries', async file => {
+    const people = readSalaries(await readBook(file));
+    state.salaries = people; state.upload = { name: file.name, count: people.length }; state.choices = {};
+    refresh();
   });
-  hookDrop('dropReport','fileReport',async file=>{
-    const parsed=readMonthlyReport(await readBook(file));state.month=parsed;
-    state.uploads.report={name:file.name,count:parsed.people.length};state.choices={};refresh();
-  });
-
+  $('periodSelect').addEventListener('change', loadPortal);
+  $('btnReload').addEventListener('click', loadPortal);
   $('btnPayroll').addEventListener('click', exportPayroll);
   $('btnTransfer').addEventListener('click', exportTransfer);
-  $('btnForget').addEventListener('click',()=>{
-    state.master={};state.month=null;state.uploads={};state.payrollDuplicates=[];state.choices={};refresh();flash('Uploaded files cleared.');
+  $('btnPrintDebit').addEventListener('click', printDebit);
+  $('btnForget').addEventListener('click', () => {
+    state.salaries = null; state.upload = null; state.choices = {}; refresh(); flash('Uploaded file cleared.');
   });
-
+  window.addEventListener('resize', () => { if (!$('debitSection').hidden) renderDebit(); });
+  // the default account, branch and signatory for the debit order
+  if (window.LISTS) LISTS.loadFormDefaults().then(() => {
+    if (state.debit.values && !state.debit.edited) Object.assign(state.debit.values, debitDefaults());
+    renderDebit();
+  }).catch(() => {});
   refresh();
+  await loadPortal();
 }
 
 boot().catch(err => flash('Could not start: ' + err.message));

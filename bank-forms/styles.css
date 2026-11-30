@@ -398,3 +398,13 @@ header > .page-bar-logo{display:none}
 /* Native controls and dialogs follow the theme too. */
 select option{background:var(--panel); color:var(--ink)}
 dialog{background:var(--panel); color:var(--ink); border-color:var(--line)}
+
+/* Payroll transfer: period picker and the debit order */
+.periodRow{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px}
+.periodRow select{max-width:360px}
+.debitGrid{display:grid; grid-template-columns:minmax(260px,380px) minmax(0,1fr); gap:18px; align-items:start}
+.debitFields .mini{margin-top:4px}
+.debitPreview{position:relative; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:#fff; max-width:640px}
+.debitActions{display:flex; gap:12px; align-items:center; margin-top:12px}
+.debitActions .hint{margin:0}
+@media (max-width:820px){ .debitGrid{grid-template-columns:1fr} }

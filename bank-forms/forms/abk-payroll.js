@@ -1,14 +1,14 @@
-/* ABK — the Payroll Transfer Sheet.
+/* ABK — Payroll Transfer.
 
-   The sheet of employees the Payroll Debit Order letter refers to as
-   "كما بالكشف المرفق". Not a bank form to stamp but two spreadsheets to build
-   from the month's attendance export, so it has a page of its own.
+   The payroll sheet, the transfer sheet the debit order refers to as
+   "كما بالكشف المرفق", and the debit order letter itself, built on one page
+   from the portal and the month's basic salaries.
 
-   The letter itself is in forms/abk-payroll-transfer.js. */
+   The letter's wording is in forms/abk-payroll-transfer.js. */
 window.FORM_DEFS = window.FORM_DEFS || {};
 
 window.FORM_DEFS['payroll-sheet'] = {
-  title: 'Payroll Transfer Sheet',
+  title: 'Payroll Transfer',
   bank:  'Al Ahli Bank of Kuwait – Egypt',
   ready: true,
   pageUrl: 'payroll-sheet.html',   // its own page, not a stamped PDF

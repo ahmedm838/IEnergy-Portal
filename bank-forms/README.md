@@ -35,3 +35,15 @@ The old password gate is gone: the portal sign-in replaces it.
 
 After a change to these pages, run `node bump-version.mjs` so browsers fetch
 the new files.
+
+## Payroll Transfer
+
+`payroll-sheet.html` builds the payroll sheet, the transfer sheet and the
+payroll debit order on one page. The upload has three columns only — Code,
+Name and Basic Salary. Everything else comes from the portal for the chosen
+period (21st to 20th): the employee record (Arabic name, title, S.I. number and
+basic wage, bank account) through the database function
+`payroll_transfer_data`, and the Salary Calculator's formulas with the
+Settings page's tax table, S.I. shares, exemption and late grace
+(`payroll-calc.js`). Anything that does not line up is listed as a mismatch
+and left out until it is ticked in.

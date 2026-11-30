@@ -1,21 +1,21 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="workspace.js?v=67"></script>
+<script src="workspace.js?v=68"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Payroll Transfer Sheet</title>
-<meta name="description" content="Builds the payroll sheet and the bank transfer sheet from the monthly report.">
-<link rel="icon" type="image/png" href="favicon.png?v=67">
-<link rel="stylesheet" href="styles.css?v=67">
+<title>Payroll Transfer</title>
+<meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
+<link rel="icon" type="image/png" href="favicon.png?v=68">
+<link rel="stylesheet" href="styles.css?v=68">
 </head>
 <body class="sheetpage">
 <header>
-  <img class="page-bar-logo" src="assets/logo-mark.png?v=67" alt="iEnergy">
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=68" alt="iEnergy">
   <a class="back" href="forms.html" title="All forms">&#8592;</a>
   <div class="brand">
-    <div class="title">Payroll Transfer Sheet</div>
-    <div class="sub">Al Ahli Bank of Kuwait &ndash; Egypt &nbsp;&middot;&nbsp; from the monthly report</div>
+    <div class="title">Payroll Transfer</div>
+    <div class="sub">Al Ahli Bank of Kuwait &ndash; Egypt &nbsp;&middot;&nbsp; payroll sheet, transfer sheet and debit order</div>
   </div>
   <nav class="pagenav">
     <a href="forms.html" class="on">Forms</a>
@@ -33,53 +33,68 @@
 <main class="sheetMain">
 
   <section class="step-block">
-    <h2 class="step">1 &middot; Employee list</h2>
-    <p class="hint" id="masterState">No employees yet.</p>
-    <div class="droprow">
-      <label class="drop wide" id="dropMaster">
-        <input type="file" id="fileMaster" accept=".xlsx,.xls" hidden>
-        <b>Employee list</b>
-        <span>Columns are read by header: Code, Employee Name, Title, Arabic Name, S.I. No., Bank Acc. No., Gross Salary, S.I. Basic Wage and S.I. Gross Wage. The transfer sheet uses the Arabic name.</span>
-        <span id="masterFileState" role="status"></span>
-      </label>
+    <h2 class="step">1 &middot; Payroll period</h2>
+    <div class="periodRow">
+      <select id="periodSelect" aria-label="Payroll period"></select>
+      <button id="btnReload" type="button" class="mini">Reload from portal</button>
     </div>
-    <div class="masterTools" hidden id="masterTools">
-      <button id="btnForget" type="button" class="mini">Clear uploaded files</button>
-      <span class="hint" id="masterDetail"></span>
-    </div>
+    <p class="hint" id="portalState">Loading employees and the period&rsquo;s attendance from the portal&hellip;</p>
   </section>
 
   <section class="step-block">
-    <h2 class="step">2 &middot; This month</h2>
-    <label class="drop wide" id="dropReport">
-      <input type="file" id="fileReport" accept=".xlsx,.xls" hidden>
-      <b>Monthly report</b>
-      <span>The attendance export. Allowances, incentive, bonus, adjustments, overtime, deducted hours and salary advances.</span>
+    <h2 class="step">2 &middot; Basic salaries</h2>
+    <label class="drop wide" id="dropSalaries">
+      <input type="file" id="fileSalaries" accept=".xlsx,.xls,.csv" hidden>
+      <b>Salary list</b>
+      <span>Three columns, read by header: <i>Code</i>, <i>Name</i> and <i>Basic Salary</i>. Everything else &mdash; Arabic name, title, S.I. number and wage, bank account, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
+      <span id="salaryState" role="status"></span>
     </label>
-    <p class="hint" id="reportState"></p>
+    <div class="masterTools" hidden id="masterTools">
+      <button id="btnForget" type="button" class="mini">Clear uploaded file</button>
+      <span class="hint">Temporary only. The upload clears when the workspace is refreshed or closed.</span>
+    </div>
   </section>
 
   <section class="step-block" id="mismatchSection" hidden>
     <h2 class="step">Employee mismatches <span class="count" id="mismatchCount"></span></h2>
-    <p class="hint">By default these employees are left out of both sheets. Tick <b>Payroll</b> to add one to the payroll sheet and <b>Bank transfer</b> to add one to the transfer sheet. Ticks reset when a file is uploaded again.</p>
+    <p class="hint">By default these employees are left out of both sheets. Tick <b>Payroll</b> to add one to the payroll sheet and <b>Bank transfer</b> to add one to the transfer sheet. Ticks reset when the file or the period changes.</p>
     <div class="tablewrap"><table id="tblMismatch"></table></div>
   </section>
 
   <section class="step-block" id="results" hidden>
     <h2 class="step">3 &middot; Payroll sheet <span class="count" id="payrollCount"></span></h2>
+    <p class="hint" id="calcNote"></p>
     <div class="tablewrap"><table id="tblPayroll"></table></div>
 
     <h2 class="step">4 &middot; Transfer sheet <span class="count" id="transferCount"></span></h2>
     <div class="tablewrap narrow"><table id="tblTransfer"></table></div>
   </section>
 
+  <section class="step-block" id="debitSection" hidden>
+    <h2 class="step">5 &middot; Payroll debit order</h2>
+    <p class="hint">The amount is the transfer sheet total. Account, branch and signatory start from <a href="defaults.html">Default values</a>.</p>
+    <div class="debitGrid">
+      <div class="debitFields" id="debitFields"></div>
+      <div class="debitPreview" id="debitPreviewWrap"><iframe id="debitPreview" title="Payroll debit order preview"></iframe></div>
+    </div>
+    <div class="debitActions">
+      <button id="btnPrintDebit" type="button" class="primary" disabled>Print debit order</button>
+      <span class="hint" id="debitState"></span>
+    </div>
+  </section>
+
 </main>
 
 <div id="toast"></div>
+<iframe id="printFrame" title="print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
-<script src="gate.js?v=67"></script>
-<script src="payroll-calc.js?v=67"></script>
-<script src="payroll-sheet.js?v=67"></script>
+<script src="gate.js?v=68"></script>
+<script src="repo-store.js?v=68"></script>
+<script src="data-lists.js?v=68"></script>
+<script src="forms/abk-payroll-transfer.js?v=68"></script>
+<script src="ar-words.js?v=68"></script>
+<script src="payroll-calc.js?v=68"></script>
+<script src="payroll-sheet.js?v=68"></script>
 </body>
 </html>
