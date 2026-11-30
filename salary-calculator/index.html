@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="../favicon.png?v=2" />
   <link rel="stylesheet" href="../responsive.css?v=2" />
   <link rel="stylesheet" href="../home.css?v=26" />
-  <link rel="stylesheet" href="styles.css?v=20261130_6" />
+  <link rel="stylesheet" href="styles.css?v=20261130_7" />
   <script src="../theme.js?v=4"></script>
   <script src="../print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -93,12 +93,7 @@
       </div>
 
       <div class="grid inputs-grid">
-        <div class="field solve-action">
-          <span aria-hidden="true">&nbsp;</span>
-          <button id="btnSolveGross" class="primary" type="button">Calculate Basic Salary</button>
-        </div>
-
-        <label class="field solve-first-out">
+        <label class="field">
           <span>Basic salary (EGP)</span>
           <input id="basicGross" inputmode="decimal" placeholder="min 5,500 (e.g. 6,000)" />
           <small class="hint">Monthly basic salary. Day = Basic ÷ 30, hour = Basic ÷ 240.</small>
@@ -276,7 +271,12 @@
           <small class="hint">Must be between 5,500 and 16,700.</small>
         </label>
 
-        <label class="field">
+        <div class="field solve-action">
+          <span aria-hidden="true">&nbsp;</span>
+          <button id="btnSolveGross" class="primary" type="button">Calculate Basic Salary</button>
+        </div>
+
+        <label class="field solve-first-out">
           <span>Basic salary (EGP)</span>
           <input id="solveOutBasicGross" readonly />
         </label>
@@ -311,7 +311,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261130_6"></script>
+  <script src="app.js?v=20261130_7"></script>
   <script src="../auth.js?v=19"></script>
   <script>
     (function () {
