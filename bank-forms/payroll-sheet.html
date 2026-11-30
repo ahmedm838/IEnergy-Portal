@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="workspace.js?v=68"></script>
+<script src="workspace.js?v=69"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payroll Transfer</title>
 <meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
-<link rel="icon" type="image/png" href="favicon.png?v=68">
-<link rel="stylesheet" href="styles.css?v=68">
+<link rel="icon" type="image/png" href="favicon.png?v=69">
+<link rel="stylesheet" href="styles.css?v=69">
 </head>
 <body class="sheetpage">
 <header>
-  <img class="page-bar-logo" src="assets/logo-mark.png?v=68" alt="iEnergy">
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=69" alt="iEnergy">
   <a class="back" href="forms.html" title="All forms">&#8592;</a>
   <div class="brand">
     <div class="title">Payroll Transfer</div>
@@ -46,9 +46,13 @@
     <label class="drop wide" id="dropSalaries">
       <input type="file" id="fileSalaries" accept=".xlsx,.xls,.csv" hidden>
       <b>Salary list</b>
-      <span>Three columns, read by header: <i>Code</i>, <i>Name</i> and <i>Basic Salary</i>. Everything else &mdash; Arabic name, title, S.I. number and wage, bank account, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
+      <span>Columns, read by header: <i>Code</i>, <i>Name</i>, <i>Basic Salary</i>, <i>Medical Insurance</i> and <i>Union Membership</i> (the last two may be left blank). Everything else &mdash; Arabic name, title, S.I. number and wage, bank account, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
       <span id="salaryState" role="status"></span>
     </label>
+    <div class="masterTools">
+      <button id="btnTemplate" type="button" class="mini">Download salary list form</button>
+      <span class="hint">An Excel form with every active employee&rsquo;s code and name for the period, to fill in and upload. Figures already uploaded are carried into it.</span>
+    </div>
     <div class="masterTools" hidden id="masterTools">
       <button id="btnForget" type="button" class="mini">Clear uploaded file</button>
       <span class="hint">Temporary only. The upload clears when the workspace is refreshed or closed.</span>
@@ -89,12 +93,12 @@
 <iframe id="printFrame" title="print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
-<script src="gate.js?v=68"></script>
-<script src="repo-store.js?v=68"></script>
-<script src="data-lists.js?v=68"></script>
-<script src="forms/abk-payroll-transfer.js?v=68"></script>
-<script src="ar-words.js?v=68"></script>
-<script src="payroll-calc.js?v=68"></script>
-<script src="payroll-sheet.js?v=68"></script>
+<script src="gate.js?v=69"></script>
+<script src="repo-store.js?v=69"></script>
+<script src="data-lists.js?v=69"></script>
+<script src="forms/abk-payroll-transfer.js?v=69"></script>
+<script src="ar-words.js?v=69"></script>
+<script src="payroll-calc.js?v=69"></script>
+<script src="payroll-sheet.js?v=69"></script>
 </body>
 </html>

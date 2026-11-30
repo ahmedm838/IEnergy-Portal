@@ -14,9 +14,13 @@
      Taxable            = Gross - Employee S.I. share
      Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
      Other funds        = Gross x 0.05%   (martyrs' fund)
-     Net                = Gross - Employee S.I. - Taxes - Other funds
+     Net                = Gross - Employee S.I. - Taxes - Other funds, rounded up to the pound
      Other deductions   = (Penalty days + max(0, Late hours - grace) / 8) x day value
-     Paid               = Net - Other deductions - Salary advance - Medical insurance */
+     Paid               = Net - Other deductions - Salary advance - Medical insurance
+                          - Union membership, rounded up to the pound
+
+   The Salary Calculator stops at piastres; the transfer pays whole pounds,
+   rounded up, as the company's payroll sheet always has. */
 window.PAYROLL = (function(){
 
 const OVERTIME_MULTIPLIER = 1.5;
@@ -40,6 +44,10 @@ const settings = {
   ],
   loaded: false,
 };
+
+/* Up to the next whole pound; the small epsilon stops 1234.0000001 from
+   floating-point noise becoming 1235. */
+const roundUp = v => Math.ceil(v - 1e-9);
 
 const num = v => {
   if (v == null || v === '' || v === '-') return 0;
@@ -102,7 +110,7 @@ function annualTax(income){
 
 /* p: basic, insurableBase, allowances, incentive, bonus, overtimeHours,
    deductionDays, lateHours, penaltiesDays, adjustmentDays, adjustmentHours,
-   salaryAdjustment, medicalInsurance, advanceLoan */
+   salaryAdjustment, medicalInsurance, unionMembership, advanceLoan */
 function computeMonth(p){
   const hourlyRate = p.basic / 240;
   const dayRate = hourlyRate * HOURS_PER_DAY;
@@ -117,11 +125,11 @@ function computeMonth(p){
   const taxableAnnual = Math.max(0, taxable * 12 - settings.exemption);
   const taxes = annualTax(taxableAnnual) / 12;
   const funds = Math.max(0, gross) * 0.0005;
-  const net = gross - siEmployee - taxes - funds;
+  const net = roundUp(gross - siEmployee - taxes - funds);
   const lateDeductedHours = Math.max(0, p.lateHours - settings.lateGrace);
   const otherDeductionDays = p.penaltiesDays + lateDeductedHours / HOURS_PER_DAY;
   const otherDeductions = otherDeductionDays * dayRate;
-  const paid = net - otherDeductions - p.advanceLoan - p.medicalInsurance;
+  const paid = roundUp(net - otherDeductions - p.advanceLoan - p.medicalInsurance - (p.unionMembership || 0));
   return { hourlyRate, dayRate, overtimeValue, totalAdditions, totalVariables, payrollDeductions,
     gross, siEmployee, siCompany, taxable, taxes, funds, net, lateDeductedHours,
     otherDeductionDays, otherDeductions, paid };

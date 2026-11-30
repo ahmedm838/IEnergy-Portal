@@ -39,8 +39,10 @@ the new files.
 ## Payroll Transfer
 
 `payroll-sheet.html` builds the payroll sheet, the transfer sheet and the
-payroll debit order on one page. The upload has three columns only — Code,
-Name and Basic Salary. Everything else comes from the portal for the chosen
+payroll debit order on one page. The upload has five columns — Code,
+Name, Basic Salary, Medical Insurance and Union Membership (a form to fill in
+can be downloaded from the page). Net and paid salary round up to the pound.
+Everything else comes from the portal for the chosen
 period (21st to 20th): the employee record (Arabic name, title, S.I. number and
 basic wage, bank account) through the database function
 `payroll_transfer_data`, and the Salary Calculator's formulas with the
