@@ -42,7 +42,7 @@ export default function Layout() {
 
   const items =
     ONLY === 'report'
-      ? [{ to: '/employee-report', label: 'Employee report' }]
+      ? [{ to: '/employee-report', label: 'Monthly report' }]
       : ONLY === 'settings'
         ? SETTINGS_NAV
         : NAV.filter((item) => !item.adminOnly || isAdmin)
@@ -50,7 +50,7 @@ export default function Layout() {
   /* Opened as Settings, it says Settings. The tile that got you here
      said so, and these settings are the site's rather than this app's,
      so carrying the tracker's name over would misdescribe the page. */
-  const wordmark = ONLY === 'settings' ? 'Settings' : ONLY === 'report' ? 'Employee Report' : 'Attendance Tracker'
+  const wordmark = ONLY === 'settings' ? 'Settings' : ONLY === 'report' ? 'Monthly Report' : 'Attendance Tracker'
 
   /* There is one session for the whole site, so signing out here signs
      you out of the portal and the Employee Database too. The landing

@@ -107,7 +107,7 @@ export default function ProtectedRoute({ children, requireAdmin = false, require
     /* Opened from the Employee Report tile (?only=report), the tile's
        own row in Page access decides; otherwise the tracker's. */
     const pageKey = ONLY === 'report' ? 'employee-report' : 'attendance-tracker'
-    const pageName = ONLY === 'report' ? 'The Employee Report' : 'The Attendance Tracker'
+    const pageName = ONLY === 'report' ? 'The Monthly Report' : 'The Attendance Tracker'
     if (canOpenPage(access, pageKey, role) === false) {
       return (
         <Shell>
