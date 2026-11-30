@@ -430,3 +430,13 @@ button { padding: 8px 12px; }
 .employee-status.is-warn { color: #b7791f; }
 .employee-status.is-error { color: #c53030; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Basic Salary Calculator: the three inputs and the button on the first row,
+   every result on the next one. */
+.basic-gross-grid .solve-action { align-self: start; }
+.basic-gross-grid .solve-action button { width: 100%; white-space: nowrap; }
+.basic-gross-grid .solve-first-out { grid-column-start: 1; }
+@media (min-width: 1024px) {
+  .basic-gross-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .basic-gross-grid .solve-action { grid-column: 4 / span 1; }
+}
