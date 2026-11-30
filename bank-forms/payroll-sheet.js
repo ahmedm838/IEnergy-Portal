@@ -281,7 +281,8 @@ function build(){
     if (!claimed.has(emp.code)) mismatch('Portal', emp, 'Active in the portal but not in the salary list (no basic salary)', null, emp);
   });
   // the salary list's own order
-  state.rows.sort((a, b) => a.up.seq - b.up.seq);
+  // both tables: highest net salary first; equal nets keep the list's order
+  state.rows.sort((a, b) => (b.r.net - a.r.net) || (a.up.seq - b.up.seq));
 }
 
 const payrollRows = () => state.rows.filter(r => r.inPayroll);
@@ -298,16 +299,12 @@ const PAYROLL_COLS = [
   ['الرقم التأميني', 'S.I. No.',            x => x.emp.si,             'text'],
   ['تاريخ التأمين', 'S.I. Date',            x => siDateText(x.emp.siDate), 'text'],
   ['الأجر الشامل التأميني', 'S.I. Gross Wage', x => x.emp.siGross || 0, 'num'],
-  ['البدلات التأمينية', 'S.I. Allowances (S.I. Gross − S.I. Basic)', x => (x.emp.siGross || 0) - (x.emp.siBasic || 0), 'num'],
-  ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
+  ['البدلات التأمينية', 'S.I. Allowances (S.I. Gross − S.I. Basic)', x => x.emp.siGross ? x.emp.siGross - (x.emp.siBasic || 0) : 0, 'num'],
+  ['أجر الاشتراك التأميني', 'S.I. Basic Wage', x => x.p.insurableBase, 'num'],
+  ['الأجر الأساسي', 'Basic Salary',         x => x.p.basic,            'num'],
   ['إجمالي البدلات والتسويات بعد الخصم', 'Total Allowances + Adjustments − Payroll Deductions',
                                             x => x.r.totalAdditions + x.r.totalVariables - x.r.payrollDeductions, 'num'],
   // then the rest of the payroll
-  ['الاسم بالكامل', 'Employee Name',        x => x.emp.nameEn,         'text'],
-  ['الوظيفة', 'Title',                      x => x.emp.title,          'text'],
-  ['رقم الحساب البنكي', 'Bank Acc. No.',    x => x.emp.bank,           'text'],
-  ['الأجر الأساسي', 'Basic Salary',         x => x.p.basic,            'num'],
-  ['أجر الاشتراك التأميني', 'S.I. Basic Wage', x => x.p.insurableBase, 'num'],
   ['البدلات', 'Allowances',                 x => x.p.allowances,       'num'],
   ['الحافز', 'Incentive',                   x => x.p.incentive,        'num'],
   ['مكافأة', 'Bonus',                       x => x.p.bonus,            'num'],
@@ -320,6 +317,7 @@ const PAYROLL_COLS = [
   ['إجمالي المتغيرات', 'Total Variables',   x => x.r.totalVariables,   'num'],
   ['أيام الخصم', 'Deducted Days',           x => x.p.deductionDays,    'qty'],
   ['خصومات الراتب', 'Payroll Deductions',   x => x.r.payrollDeductions,'num'],
+  ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
   ['حصة الموظف في التأمينات', 'S.I. Emp. Share', x => x.r.siEmployee, 'num'],
   ['حصة الشركة في التأمينات', 'S.I. Com. Share', x => x.r.siCompany,  'num'],
   ['الراتب الخاضع للضريبة', 'Taxable Salary', x => x.r.taxable,        'num'],
@@ -359,7 +357,7 @@ function renderPayroll(){
   t.appendChild(tb);
   const tf = el('tfoot'), fr = el('tr');
   PAYROLL_COLS.forEach(([, , , kind], i) => {
-    if (i === 1) fr.appendChild(el('td', null, 'Number of Employees'));
+    if (i === 1) fr.appendChild(el('td', null, 'عدد الموظفين'));
     else if (i === 2) fr.appendChild(el('td', 'n', String(rows.length)));
     else if (SUMMED.has(i)) fr.appendChild(el('td', 'n', showValue(colTotal(rows, i), kind)));
     else fr.appendChild(el('td', null, ''));
@@ -427,7 +425,7 @@ function exportPayroll(){
   const rows = payrollRows();
   const aoa = [PAYROLL_COLS.map(c => c[0]), PAYROLL_COLS.map(c => c[1])];
   for (const r of rows) aoa.push(PAYROLL_COLS.map(([, , get, kind]) => NUMERIC(kind) ? round2(get(r) || 0) : (get(r) ?? '')));
-  const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'Number of Employees' : i === 2 ? rows.length : SUMMED.has(i) ? round2(colTotal(rows, i)) : '');
+  const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'عدد الموظفين' : i === 2 ? rows.length : SUMMED.has(i) ? round2(colTotal(rows, i)) : '');
   aoa.push(foot);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   const totalRow = aoa.length - 1;   // data starts on Excel row 3
@@ -439,12 +437,18 @@ function exportPayroll(){
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
     if (cell && cell.t === 'n' && NUMERIC(c[3]) && !(row === totalRow && i === 2)) cell.z = c[3] === 'num' ? '#,##0.00' : 'General';
   });
-  const centred = ['Code', 'ID No.', 'Mobile No.', 'S.I. No.', 'S.I. Date', 'Bank Acc. No.'];
+  const centred = ['Code', 'ID No.', 'Mobile No.', 'S.I. No.', 'S.I. Date'];
   styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, PAYROLL_COLS.map((c, i) => centred.includes(c[1]) ? i : -1).filter(i => i >= 0));
+  // right to left: text reads from the right edge of its cell
+  for (let row = 2; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
+    if (cell && cell.s && cell.s.alignment.horizontal === 'left') cell.s.alignment.horizontal = 'right';
+  });
   const wide = { 'Arabic Name': 30, 'Employee Name': 28, 'Title': 24, 'S.I. Title': 24, 'ID No.': 17, 'Mobile No.': 15, 'Bank Acc. No.': 20 };
   ws['!cols'] = PAYROLL_COLS.map(c => ({ wch: wide[c[1]] || (c[1].length > 20 ? 22 : 14) }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
+  wb.Workbook = { Views: [{ RTL: true }] };   // Arabic, right to left
   XLSX.writeFile(wb, `Payroll Sheet - ${monthLabel()}.xlsx`);
   flash('Saved the payroll sheet.');
 }

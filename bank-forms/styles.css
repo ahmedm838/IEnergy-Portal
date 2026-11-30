@@ -408,3 +408,7 @@ dialog{background:var(--panel); color:var(--ink); border-color:var(--line)}
 .debitActions{display:flex; gap:12px; align-items:center; margin-top:12px}
 .debitActions .hint{margin:0}
 @media (max-width:820px){ .debitGrid{grid-template-columns:1fr} }
+
+/* Payroll sheet: Arabic, right to left */
+.tablewrap.rtl th, .tablewrap.rtl td{border-right:0; border-left:1px solid var(--line); text-align:right}
+.tablewrap.rtl td.n{text-align:left; direction:ltr}
