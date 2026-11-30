@@ -522,10 +522,6 @@ const TAX_CODES = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI03
   'TC560','TC565','NAD610','CLD825','NAD615','NAD620','NAD625','NAD630','NAD635','NAD640','NAD645','NAD650','NAD655',
   'NAD660','CLD805','CLD810','CLD815','CLD820','NAD665'];
 const TAX_BRANCH = 'اى انيرجي لصناعه العدادات';
-/* Written as Text cells: ID and phone keep every digit; the
-   coded fields nationality, tax treatment, S.I. status and health insurance
-   status are codes, not amounts. */
-const TAX_TEXT = new Set(['EI020', 'EI025', 'EI030', 'EI060', 'EI070', 'EI115']);
 /* the form takes the mobile without the leading 0 (or +20) */
 const taxPhone = v => String(v || '').replace(/\D/g, '').replace(/^(?:0020|20(?=1\d{9}$))/, '').replace(/^0+/, '');
 const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
@@ -559,30 +555,23 @@ function taxRow(x){
   return TAX_CODES.map(c => v[c] ?? '');
 }
 
-/* Saved as an Excel file: the text fields are true Text cells (format @),
-   so the codes and long numbers stay exactly as written, with no quotes or
-   apostrophes. Amounts are numbers. */
+/* Saved as CSV UTF-8 (with the byte-order mark Excel writes, so Arabic
+   reads correctly). Every value is written plain: no quotes or ="" around
+   the text fields; a value is quoted only if it holds a comma, quote or
+   line break, as CSV requires. */
+const csvCell = v => {
+  const t = v == null ? '' : String(v);
+  return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+};
 function exportTaxes(){
   const rows = payrollRows().slice().sort((a, b) => (Number(b.emp.code) || 0) - (Number(a.emp.code) || 0));
-  const aoa = [TAX_CODES, ...rows.map(taxRow)];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  for (let r = 0; r < aoa.length; r++) TAX_CODES.forEach((code, c) => {
-    const address = XLSX.utils.encode_cell({ r, c });
-    const cell = ws[address] || (ws[address] = { t: 's', v: '' });
-    const text = r > 0 && TAX_TEXT.has(code);
-    if (text){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
-    cell.s = {
-      font: { name: 'Calibri', sz: 11, bold: r === 0 },
-      alignment: r === 0 || text ? { horizontal: 'center', vertical: 'center' } : { vertical: 'center' },
-      numFmt: text ? '@' : undefined,
-    };
-    if (!text) delete cell.s.numFmt;
-  });
-  ws['!cols'] = TAX_CODES.map(c => ({ wch: c === 'EI015' || c === 'EI045' || c === 'EI055' ? 26 : c === 'EI025' ? 17 : 12 }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'نموذج القطاع الخاص');
-  wb.Workbook = { Views: [{ RTL: true }] };
-  XLSX.writeFile(wb, `Payroll Taxes Draft - ${monthLabel()}.xlsx`);
+  const lines = [TAX_CODES.join(','), ...rows.map(taxRow).map(values => values.map(csvCell).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Payroll Taxes Draft - ${monthLabel()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   flash(`Saved the payroll taxes draft with ${rows.length} employees.`);
 }
 
