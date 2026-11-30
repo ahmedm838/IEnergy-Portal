@@ -76,14 +76,16 @@ function portalPerson(r){
 /* Until the payroll_transfer_data database function is in place, an admin
    or super admin can still load what their own rights let them read. */
 async function loadFallback(supabase, per){
-  const [emps, statuses, report, siCodes] = await Promise.all([
+  const [emps, statuses, report] = await Promise.all([
     supabase.from('employees').select('id, code, name, arabic_name, title, si_no, si_basic_wage, si_gross_wage, si_date, si_code, national_id, personal_mobile, status_id, is_active').eq('is_active', true).order('code'),
     supabase.from('employee_statuses').select('id, in_payroll'),
     supabase.rpc('report_monthly', { p_from: per.from, p_to: per.to, p_meal_rate: null, p_site_id: null }),
-    supabase.from('si_codes').select('code, title'),
   ]);
   if (emps.error) throw emps.error;
   if (report.error) throw report.error;
+  // only the codes in use: the whole table is far past the API's 1,000-row limit
+  const codes = [...new Set((emps.data || []).map(e => e.si_code).filter(Boolean))];
+  const siCodes = codes.length ? await supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] };
   const out = new Map((statuses.data || []).filter(s => s.in_payroll === false).map(s => [s.id, true]));
   const byId = new Map((report.data || []).map(r => [String(r.employee_id), r]));
   const siTitle = new Map((siCodes.data || []).map(c => [String(c.code), c.title]));
