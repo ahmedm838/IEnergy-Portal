@@ -7,7 +7,7 @@
   <title>IEnergy Portal</title>
   <link rel="icon" type="image/png" href="favicon.png?v=2" />
   <link rel="stylesheet" href="responsive.css?v=2" />
-  <link rel="stylesheet" href="home.css?v=26" />
+  <link rel="stylesheet" href="home.css?v=27" />
   <script src="theme.js?v=4"></script>
   <script src="print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -95,15 +95,17 @@
          until then: an empty dashboard reads as "you have no hours"
          rather than "not loaded yet". -->
     <section class="section" id="dashboard" hidden>
-      <div class="dash-heading-row">
-        <h2 class="dash-heading">Your month</h2>
-        <div class="dash-period-controls">
-          <button class="btn" id="dashPrevious" type="button" aria-label="Previous payroll period">‹</button>
-          <span class="section-sub" id="dashPeriod" aria-live="polite"></span>
-          <button class="btn" id="dashNext" type="button" aria-label="Next payroll period">›</button>
+      <div class="dash-top-row">
+        <div class="dash-period-card">
+          <div class="dash-stat-label">Period</div>
+          <div class="dash-period-controls">
+            <button class="btn" id="dashPrevious" type="button" aria-label="Previous payroll period">‹</button>
+            <span class="dash-period-dates" id="dashPeriod" aria-live="polite"></span>
+            <button class="btn" id="dashNext" type="button" aria-label="Next payroll period">›</button>
+          </div>
         </div>
+        <div class="dash-stats" id="dashStats"></div>
       </div>
-      <div class="dash-stats" id="dashStats"></div>
       <div class="dash-balances" id="dashBalances"></div>
     </section>
 
@@ -203,7 +205,7 @@
   </main>
 
   <script src="auth.js?v=19"></script>
-  <script src="dashboard.js?v=13"></script>
+  <script src="dashboard.js?v=14"></script>
   <script>
     (function () {
       'use strict';

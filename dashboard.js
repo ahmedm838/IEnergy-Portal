@@ -258,7 +258,22 @@
     const statsEl = document.getElementById('dashStats');
     const balancesEl = document.getElementById('dashBalances');
     const periodEl = document.getElementById('dashPeriod');
-    if (periodEl) periodEl.textContent = `${dmy(period.from)} to ${dmy(period.to)}`;
+    if (periodEl) {
+      // From over To, so the period card stays narrow enough to share
+      // the row with the totals.
+      periodEl.textContent = '';
+      [['From', period.from], ['To', period.to]].forEach(([label, value]) => {
+        const line = document.createElement('span');
+        line.className = 'dash-period-line';
+        const l = document.createElement('span');
+        l.className = 'dash-period-label';
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.textContent = dmy(value);
+        line.append(l, v);
+        periodEl.appendChild(line);
+      });
+    }
 
     section.hidden = false;
     statsEl.textContent = 'Loading period…';
