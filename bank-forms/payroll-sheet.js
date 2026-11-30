@@ -522,7 +522,10 @@ const TAX_CODES = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI03
   'TC560','TC565','NAD610','CLD825','NAD615','NAD620','NAD625','NAD630','NAD635','NAD640','NAD645','NAD650','NAD655',
   'NAD660','CLD805','CLD810','CLD815','CLD820','NAD665'];
 const TAX_BRANCH = 'اى انيرجي لصناعه العدادات';
-const TAX_TEXT = new Set(['EI025', 'EI030']);   // ID and phone as text: every digit kept
+/* Written as text (quoted in the CSV): ID and phone keep every digit; the
+   coded fields nationality, tax treatment, S.I. status and health insurance
+   status are codes, not amounts. */
+const TAX_TEXT = new Set(['EI020', 'EI025', 'EI030', 'EI060', 'EI070', 'EI115']);
 /* the form takes the mobile without the leading 0 (or +20) */
 const taxPhone = v => String(v || '').replace(/\D/g, '').replace(/^(?:0020|20(?=1\d{9}$))/, '').replace(/^0+/, '');
 const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
@@ -535,20 +538,20 @@ function taxRow(x){
   const v = {
     EI010: Number(x.emp.code) || x.emp.code,
     EI015: x.emp.nameAr,
-    EI020: 1,
+    EI020: '1',
     EI025: String(x.emp.nationalId || ''),
     EI030: taxPhone(x.emp.mobile),
     EI045: x.emp.siTitle || x.emp.title,
     EI055: TAX_BRANCH,
-    EI060: 1,
+    EI060: '1',
     EI130: 30,
-    EI070: insured ? 1 : 21,   // 21: not insured
+    EI070: insured ? '1' : '21',   // 21: not insured
     EI075: insured ? taxNumber(x.emp.si) : '',
     EI080: insured ? taxDate(x.emp.siDate) : '',
     EI100: round2(insured ? siGross : 0),
     EI105: round2(insured ? Math.max(0, siGross - x.p.insurableBase) : 0),
     EI110: round2(x.p.insurableBase || 0),
-    EI115: 2,
+    EI115: '2',
     DTE160: round2(x.p.basic),
     DTE170: orBlank(x.p.incentive + x.p.bonus + x.r.overtimeValue),
     DTE265: orBlank(x.p.allowances + x.r.totalVariables - x.r.payrollDeductions),
@@ -556,24 +559,23 @@ function taxRow(x){
   return TAX_CODES.map(c => v[c] ?? '');
 }
 
+/* Saved as CSV UTF-8 (with the byte-order mark Excel writes, so Arabic
+   reads correctly). Text fields are quoted; amounts are plain numbers. */
+const csvCell = (v, text) => {
+  const t = v == null ? '' : String(v);
+  if (t === '') return '';
+  return text || /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+};
 function exportTaxes(){
   const rows = payrollRows().slice().sort((a, b) => (Number(b.emp.code) || 0) - (Number(a.emp.code) || 0));
-  const aoa = [TAX_CODES, ...rows.map(taxRow)];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  for (let r = 0; r < aoa.length; r++) TAX_CODES.forEach((code, c) => {
-    const address = XLSX.utils.encode_cell({ r, c });
-    const cell = ws[address] || (ws[address] = { t: 's', v: '' });
-    if (r && TAX_TEXT.has(code)){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
-    cell.s = {
-      font: { name: 'Calibri', sz: 11, bold: r === 0 },
-      alignment: r === 0 || TAX_TEXT.has(code) ? { horizontal: 'center', vertical: 'center' } : { vertical: 'center' },
-    };
-  });
-  ws['!cols'] = TAX_CODES.map(c => ({ wch: c === 'EI015' || c === 'EI045' || c === 'EI055' ? 26 : c === 'EI025' ? 17 : 12 }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'نموذج القطاع الخاص');
-  wb.Workbook = { Views: [{ RTL: true }] };
-  XLSX.writeFile(wb, `Payroll Taxes Draft - ${monthLabel()}.xlsx`);
+  const lines = [TAX_CODES.join(',')];
+  for (const values of rows.map(taxRow)) lines.push(values.map((v, i) => csvCell(v, TAX_TEXT.has(TAX_CODES[i]))).join(','));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Payroll Taxes Draft - ${monthLabel()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   flash(`Saved the payroll taxes draft with ${rows.length} employees.`);
 }
 
