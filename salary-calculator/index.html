@@ -104,7 +104,7 @@
         <label class="field">
           <span>Late hours</span>
           <input id="deductionHours" inputmode="decimal" placeholder="e.g. 4" />
-          <small class="hint">Late beyond the grace. (Hours ÷ 8) × day → Other deductions.</small>
+          <small class="hint">All late hours. First <span data-grace>2</span> h not deducted; (rest ÷ 8) × day → Other deductions.</small>
         </label>
         <label class="field">
           <span>Penalty days</span>
@@ -114,17 +114,17 @@
         <label class="field">
           <span>Adjusted days</span>
           <input id="adjustmentDays" inputmode="text" placeholder="e.g. 1 or -1" />
-          <small class="hint">Days × day → Total adjustments.</small>
+          <small class="hint">Days × day → Total variables.</small>
         </label>
         <label class="field">
           <span>Adjusted hours</span>
           <input id="adjustmentHours" inputmode="text" placeholder="e.g. 4 or -4" />
-          <small class="hint">(Hours ÷ 8) × day → Total adjustments.</small>
+          <small class="hint">(Hours ÷ 8) × day → Total variables.</small>
         </label>
         <label class="field">
           <span>Salary adjustment (EGP)</span>
           <input id="salaryAdjustment" inputmode="text" placeholder="e.g. 500 or -500" />
-          <small class="hint">Amount → Total adjustments; negative reduces it.</small>
+          <small class="hint">Amount → Total variables; negative reduces it.</small>
         </label>
         <label class="field">
           <span>Medical insurance (EGP)</span>
@@ -150,19 +150,19 @@
     <small class="hint formula">Allowances + Incentive + Bonus + Overtime</small>
   </div>
   <div class="kpi">
-    <div class="label">Total adjustments</div>
+    <div class="label">Total variables</div>
     <div class="value" id="totalAdjustments">—</div>
     <small class="hint formula">(Adjusted days + Adjusted hours ÷ 8) × day + Salary adjustment</small>
   </div>
   <div class="kpi">
-    <div class="label">Payroll deductions</div>
+    <div class="label">Total payroll deductions</div>
     <div class="value" id="payrollDeductions">—</div>
     <small class="hint formula">Deducted days × day</small>
   </div>
   <div class="kpi">
     <div class="label">Gross salary</div>
     <div class="value" id="grossMonthly">—</div>
-    <small class="hint formula">Basic + Additions + Adjustments − Payroll deductions</small>
+    <small class="hint formula">Basic + Total additions + Total variables − Total payroll deductions</small>
   </div>
   <div class="kpi">
     <div class="label">Employee S.I. share</div>
@@ -192,7 +192,7 @@
   <div class="kpi">
     <div class="label">Other deductions</div>
     <div class="value" id="otherDeductions">—</div>
-    <small class="hint formula">(Penalty days + Late hours ÷ 8) × day</small>
+    <small class="hint formula">(Penalty days + max(0, Late hours − <span data-grace>2</span>) ÷ 8) × day</small>
   </div>
   <div class="kpi net">
     <div class="label">Paid salary</div>
@@ -209,6 +209,7 @@
           <div><dt>Hour (Basic ÷ 240)</dt><dd id="hourlyRate">—</dd></div>
           <div><dt>Day (Basic ÷ 30)</dt><dd id="dayRate">—</dd></div>
           <div><dt>Overtime value (Hours × hour × 1.5)</dt><dd id="overtimeValue">—</dd></div>
+          <div><dt>Late hours deducted = max(0, Late hours − <span data-grace>2</span>)</dt><dd id="lateDeducted">—</dd></div>
           <div><dt>Company S.I. share (company cost, not deducted) = S.I. Basic wage × company %</dt><dd id="companySiMonthly">—</dd></div>
           <div><dt>Taxable income (annual) = Taxable × 12 − <span data-exemption>20,000</span> (personal exemption)</dt><dd id="taxableAnnual">—</dd></div>
           <div><dt>Taxes (annual)</dt><dd id="taxesAnnual">—</dd></div>
@@ -268,7 +269,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261130_2"></script>
+  <script src="app.js?v=20261130_3"></script>
   <script src="../auth.js?v=18"></script>
   <script>
     (function () {

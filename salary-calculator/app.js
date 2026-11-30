@@ -46,6 +46,10 @@ let DEFAULT_COMPANY_SI_RATE_PCT = 18.75;
 // Annual personal exemption. Fallback only: the real value comes from the
 // Settings page (app_settings personal_exemption_annual).
 let DEFAULT_PERSONAL_EXEMPTION_ANNUAL = 20000;
+// Late hours not deducted each month (the grace). Fallback only: the real
+// value is the tracker's Settings value (app_settings late_grace_hours),
+// the same one the Period report uses.
+let LATE_GRACE_HOURS = 2;
 
 
 let calculatorBindingsInitialized = false;
@@ -221,7 +225,7 @@ function clearResults() {
   [
     "totalAdditions","totalAdjustments","payrollDeductions","grossMonthly","siMonthly","taxableMonthly",
     "taxesMonthly","fundsMonthly","netMonthly","otherDeductions","paidMonthly",
-    "hourlyRate","dayRate","overtimeValue","companySiMonthly","taxableAnnual","taxesAnnual",
+    "hourlyRate","dayRate","overtimeValue","lateDeducted","companySiMonthly","taxableAnnual","taxesAnnual",
     "totalCostExcludingTransportation"
   ].forEach((id) => {
     const el = $(id);
@@ -235,7 +239,7 @@ function clearResults() {
  *
  *   day value          = Basic / 30   (hourly = Basic / 240, x 8)
  *   Total additions    = Allowances + Incentive + Bonus + Overtime hrs x hourly x 1.5
- *   Total adjustments  = (Adjusted days + Adjusted hours / 8) x day value + Salary adjustment
+ *   Total variables    = (Adjusted days + Adjusted hours / 8) x day value + Salary adjustment
  *   Payroll deductions = Deducted days x day value
  *   Gross              = Basic + Total additions + Total adjustments - Payroll deductions
  *   Taxable            = Gross - Employee S.I. share
@@ -243,7 +247,7 @@ function clearResults() {
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
  *   Net                = Gross - Employee S.I. - Taxes - Other funds
  *                        (the company S.I. share is the company's cost, not the employee's)
- *   Other deductions   = (Penalty days + Late hours / 8) x day value
+ *   Other deductions   = (Penalty days + max(0, Late hours - grace) / 8) x day value
  *   Paid               = Net - Other deductions - Salary advance - Medical insurance
  */
 function computeMonth(p) {
@@ -270,14 +274,15 @@ function computeMonth(p) {
 
   const net = gross - siEmployee - taxes - funds;
 
-  const otherDeductionDays = p.penaltiesDays + p.lateHours / HOURS_PER_DAY;
+  const lateDeductedHours = Math.max(0, p.lateHours - LATE_GRACE_HOURS);
+  const otherDeductionDays = p.penaltiesDays + lateDeductedHours / HOURS_PER_DAY;
   const otherDeductions = otherDeductionDays * dayRate;
   const paid = net - otherDeductions - p.advanceLoan - p.medicalInsurance;
 
   return {
     hourlyRate, dayRate, overtimeValue, totalAdditions, adjustmentDaysTotal, totalAdjustments,
     payrollDeductions, gross, siEmployee, siCompany, taxable, taxableAnnual, taxesAnnual, taxes,
-    funds, net, otherDeductionDays, otherDeductions, paid,
+    funds, net, lateDeductedHours, otherDeductionDays, otherDeductions, paid,
   };
 }
 
@@ -358,6 +363,7 @@ function calculate() {
   setText("hourlyRate", fmtEGP(r.hourlyRate));
   setText("dayRate", fmtEGP(r.dayRate));
   setText("overtimeValue", fmtEGP(r.overtimeValue));
+  setText("lateDeducted", fmtNumber(r.lateDeductedHours) + " h");
   setText("companySiMonthly", fmtEGP(r.siCompany));
   setText("taxableAnnual", fmtEGP(r.taxableAnnual));
   setText("taxesAnnual", fmtEGP(r.taxesAnnual));
@@ -596,7 +602,7 @@ async function loadSalarySettings() {
     const { data, error } = await supabase
       .from("app_settings")
       .select("key, value")
-      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct", "personal_exemption_annual"]);
+      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct", "personal_exemption_annual", "late_grace_hours"]);
     if (error) throw error;
     const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
 
@@ -612,6 +618,8 @@ async function loadSalarySettings() {
 
     const ex = Number(map.personal_exemption_annual);
     if (map.personal_exemption_annual != null && Number.isFinite(ex) && ex >= 0) DEFAULT_PERSONAL_EXEMPTION_ANNUAL = ex;
+    const grace = Number(map.late_grace_hours);
+    if (map.late_grace_hours != null && Number.isFinite(grace) && grace >= 0) LATE_GRACE_HOURS = grace;
     applyExemptionText();
 
     const b = map.salary_tax_brackets;
@@ -641,6 +649,8 @@ window.loadSalarySettings = loadSalarySettings;
 function applyExemptionText() {
   const t = DEFAULT_PERSONAL_EXEMPTION_ANNUAL.toLocaleString("en-US");
   document.querySelectorAll("[data-exemption]").forEach((el) => { el.textContent = t; });
+  const g = LATE_GRACE_HOURS.toLocaleString("en-US");
+  document.querySelectorAll("[data-grace]").forEach((el) => { el.textContent = g; });
 }
 
 function initCalculatorBindings() {

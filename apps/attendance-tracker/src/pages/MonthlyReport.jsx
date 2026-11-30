@@ -141,16 +141,18 @@ export default function MonthlyReport() {
      the cells and the export cannot disagree about order. */
   const payrollColumns = useMemo(
     () => [
+      // Same order as the Salary Calculator: additions, variables,
+      // payroll deductions, other deductions.
       { header: `Total Additions (${currency})`, key: 'total_additions', numFmt: '#,##0.00', digits: 2,
         tip: (r) => `${num(r.total_allowances)} allowances + ${num(r.incentive)} incentive + ${num(r.bonus)} bonus` },
       { header: 'Overtime (hrs)', key: 'overtime', numFmt: '#,##0.00', digits: 2 },
-      { header: 'Payroll Deductions (days)', key: 'payroll_deductions', numFmt: '#,##0.00', digits: 2,
-        tip: (r) => `${num(r.absence_days, 0)} absence day(s) + ${num(r.deducted_leaves, 0)} deducted leave(s)` },
-      { header: 'Other Deductions (days)', key: 'other_deductions', numFmt: '#,##0.00', digits: 2,
-        tip: (r) => `${num(r.absence_penalties_only)} absence penalty + ${num(r.other_penalties)} other penalty day(s) + ${num(r.late_deducted_hours)} h late ÷ ${hpd}` },
-      { header: 'Total Adjustments (days)', key: 'total_adjustments_days', numFmt: '#,##0.00', digits: 2,
+      { header: 'Total Variables (days)', key: 'total_adjustments_days', numFmt: '#,##0.00', digits: 2,
         tip: (r) => `${num(r.adjusted_days)} adjusted day(s) + ${num(r.adjusted_hours)} adjusted hour(s) ÷ ${hpd}` },
       { header: `Salary adj. (${currency})`, key: 'adjustments', numFmt: '#,##0.00', digits: 2 },
+      { header: 'Total Payroll Deductions (days)', key: 'payroll_deductions', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.absence_days, 0)} absence day(s) + ${num(r.deducted_leaves, 0)} deducted leave(s)` },
+      { header: 'Other Deductions (days)', key: 'other_deductions', numFmt: '#,##0.00', digits: 2,
+        tip: (r) => `${num(r.absence_penalties_only)} absence penalty + ${num(r.other_penalties)} other penalty day(s) + ${num(r.late_deducted_hours)} h late beyond the grace ÷ ${hpd}` },
       { header: `Salary Advance (${currency})`, key: 'salary_advance', numFmt: '#,##0.00', digits: 2 },
     ],
     [currency, hpd],
@@ -360,9 +362,9 @@ export default function MonthlyReport() {
           ['employees', 'Employees', `${num(totals.records, 0)} records in range`],
           ['total_additions', 'Total additions', currency],
           ['overtime', 'Overtime', 'hours'],
-          ['payroll_deductions', 'Payroll deductions', 'days'],
+          ['total_adjustments_days', 'Total variables', 'days'],
+          ['payroll_deductions', 'Total payroll deductions', 'days'],
           ['other_deductions', 'Other deductions', 'days'],
-          ['total_adjustments_days', 'Total adjustments', 'days'],
           ['salary_advance', 'Salary advances', currency],
         ].map(([key, label, unit]) => (
           <div key={key} className="min-w-0 rounded-lg border border-line bg-panel px-2 py-2 shadow-sm">
@@ -474,10 +476,11 @@ export default function MonthlyReport() {
         Records is the number of attendance days recorded for that employee in the period; every
         other figure on the row is built from them, so a low count beside full allowances means
         days are missing rather than money is owed. Total Additions = Allowances + Incentive + Bonus
-        (overtime is in hours beside it). Payroll Deductions = Absence Days + Deducted Leaves.
-        Other Deductions = Absence Penalties + Other Penalties + Late Hours beyond{' '}
-        {lookups.lateGraceHours} h ÷ {hpd}. Total Adjustments = Adjusted Days + Adjusted Hours ÷{' '}
-        {hpd}. Hover a figure for its parts; Detailed view shows them as columns.
+        (overtime is in hours beside it). Total Variables = Adjusted Days + Adjusted Hours ÷ {hpd}{' '}
+        (Salary adj. is the money part, beside it). Total Payroll Deductions = Absence Days +
+        Deducted Leaves. Other Deductions = Absence Penalties + Other Penalties + Late Hours beyond{' '}
+        {lookups.lateGraceHours} h ÷ {hpd}. Variables and penalties are entered on the Variables
+        page. Hover a figure for its parts; Detailed view shows them as columns.
       </p>
     </div>
   )

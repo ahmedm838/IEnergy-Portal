@@ -104,10 +104,10 @@ export default function Adjustments() {
       }
       if (form.id) {
         await run(supabase.from('adjustments').update(payload).eq('id', form.id))
-        setNotice('Adjustment updated.')
+        setNotice('Variable updated.')
       } else {
         await run(supabase.from('adjustments').insert(payload))
-        setNotice('Adjustment added.')
+        setNotice('Variable added.')
       }
       setDraft(null)
       load()
@@ -117,10 +117,10 @@ export default function Adjustments() {
   }
 
   async function remove(row) {
-    if (!window.confirm(`Delete the ${row.adj_date} adjustment for ${row.employees?.name}?`)) return
+    if (!window.confirm(`Delete the ${row.adj_date} variable for ${row.employees?.name}?`)) return
     try {
       await run(supabase.from('adjustments').delete().eq('id', row.id))
-      setNotice('Adjustment deleted.')
+      setNotice('Variable deleted.')
       load()
     } catch (err) {
       setError(err.message)
@@ -148,13 +148,13 @@ export default function Adjustments() {
     <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-xl font-semibold text-ink">Adjustments</h1>
+          <h1 className="text-xl font-semibold text-ink">Variables</h1>
           <p className="text-sm text-ink-3">
             Incentives, bonuses, penalties and salary advances that feed the monthly report.
           </p>
           <PeriodLabel from={range.from} to={range.to} />
         </div>
-        <Button onClick={newDraft}>Add adjustment</Button>
+        <Button onClick={newDraft}>Add variable</Button>
       </div>
 
       <Card>
@@ -203,7 +203,7 @@ export default function Adjustments() {
         />
       )}
 
-      <section aria-label="Adjustment totals" aria-busy={loading}
+      <section aria-label="Variable totals" aria-busy={loading}
         className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
         {totals.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border border-line bg-panel px-2 py-2 shadow-sm">
@@ -217,7 +217,7 @@ export default function Adjustments() {
 
       <Card>
         <CardHeader
-          title="Recorded adjustments"
+          title="Recorded variables"
           actions={
             <div className="flex flex-wrap items-end gap-2">
               <EmployeeSearch
@@ -234,7 +234,7 @@ export default function Adjustments() {
         {loading ? (
           <Spinner />
         ) : rows.length === 0 ? (
-          <EmptyState title="No adjustments in this period">
+          <EmptyState title="No variables in this period">
             Anything added here shows up in the monthly report for the same date range.
           </EmptyState>
         ) : (
@@ -344,7 +344,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
 
   return (
     <Card>
-      <CardHeader title={form.id ? 'Edit adjustment' : 'New adjustment'} />
+      <CardHeader title={form.id ? 'Edit variable' : 'New variable'} />
       <form
         className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"
         onSubmit={(e) => {
@@ -401,7 +401,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
             onChange={(e) => set({ bonus: e.target.value })}
           />
         </Field>
-        <Field label="Penalties (days)" hint="Counts toward Deducted Hours.">
+        <Field label="Penalties (days)" hint="Counts toward Other Deductions.">
           <Input
             type="number"
             step="0.25"
@@ -410,7 +410,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
             onChange={(e) => set({ penalties: e.target.value })}
           />
         </Field>
-        <Field label="Adjusted days">
+        <Field label="Adjusted days" hint="Counts toward Total Variables.">
           <Input
             type="number"
             step="0.25"
@@ -419,7 +419,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
             onChange={(e) => set({ adjusted_days: e.target.value })}
           />
         </Field>
-        <Field label="Adjusted hours (hh:mm)">
+        <Field label="Adjusted hours (hh:mm)" hint="Counts toward Total Variables.">
           <Input
             value={form.adjusted_hhmm}
             onChange={(e) => set({ adjusted_hhmm: e.target.value })}
@@ -450,7 +450,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
 
         <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
           <Button type="submit" disabled={blocked}>
-            {form.id ? 'Save changes' : 'Add adjustment'}
+            {form.id ? 'Save changes' : 'Add variable'}
           </Button>
           <Button type="button" variant="secondary" onClick={onCancel}>
             Cancel
