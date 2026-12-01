@@ -52,7 +52,7 @@
     { key: 'salary_adjustment', label: 'Salary adjustment' },
     { key: 'medical_insurance', label: 'Medical insurance' },
     { key: 'salary_advance', label: 'Salary advance' },
-    { key: 'union_membership', label: 'Union membership', note: 'Payroll transfer upload only; 0 in the Salary Calculator' },
+    { key: 'union_membership', label: 'Union membership' },
   ];
 
   /* Values from the same Settings tab. */
@@ -82,10 +82,11 @@
     { key: 'net', label: 'Net salary', calc: 'gross - si_employee - taxes - other_funds',
       transfer: 'roundup(gross - si_employee - taxes - other_funds)' },
     { key: 'late_deducted_hours', label: 'Late hours deducted', calc: 'max(0, late_hours - late_grace)' },
-    { key: 'other_deduction_days', label: 'Other deductions (days)', calc: 'penalty_days + late_deducted_hours / 8' },
-    { key: 'other_deductions', label: 'Other deductions', calc: 'other_deduction_days * day_value' },
-    { key: 'paid', label: 'Paid salary', calc: 'net - other_deductions - salary_advance - medical_insurance - union_membership',
-      transfer: 'roundup(net - other_deductions - salary_advance - medical_insurance - union_membership)' },
+    { key: 'penalties_latency_days', label: 'Penalties and latency (days)', calc: 'penalty_days + late_deducted_hours / 8' },
+    { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value' },
+    { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance + union_membership' },
+    { key: 'paid', label: 'Paid salary', calc: 'net - penalties_latency - salary_advance - other_deductions',
+      transfer: 'roundup(net - penalties_latency - salary_advance - other_deductions)' },
   ];
 
   /* The built-in rows the pages read by name. They can be edited, not
@@ -390,7 +391,8 @@
       funds: s.other_funds,
       net: s.net,
       lateDeductedHours: s.late_deducted_hours,
-      otherDeductionDays: s.other_deduction_days,
+      penaltiesLatencyDays: s.penalties_latency_days,
+      penaltiesLatency: s.penalties_latency,
       otherDeductions: s.other_deductions,
       paid: s.paid,
       all: s,

@@ -77,7 +77,7 @@ export default function PayrollFormulasCard({ readOnly }) {
     if (!checked.ok || !settings) return null
     const inputs = Object.fromEntries(Object.entries(sample).map(([k, v]) => [k, Number(String(v).replace(/,/g, '')) || 0]))
     return {
-      calc: PF.run(checked, { ...inputs, union_membership: 0 }, settings, 'calc'),
+      calc: PF.run(checked, inputs, settings, 'calc'),
       transfer: PF.run(checked, inputs, settings, 'transfer'),
     }
   }, [checked, settings, sample])
@@ -275,7 +275,7 @@ export default function PayrollFormulasCard({ readOnly }) {
         <div className="mt-5">
           <div className="mb-2 text-sm font-semibold text-ink-2">Example month</div>
           <p className="mb-3 text-xs text-ink-4">
-            Try the formulas on these numbers; the Example columns above update as you type, using the Settings values on this tab as last saved. Union membership counts in the transfer only.
+            Try the formulas on these numbers; the Example columns above update as you type, using the Settings values on this tab as last saved.
           </p>
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {PF.INPUTS.map((x) => (

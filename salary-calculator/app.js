@@ -108,6 +108,7 @@ function wireThousandsSeparators() {
     "incentive",
     "bonus",
     "medicalInsurance",
+    "unionMembership",
     "advanceLoan",
     "salaryAdjustment",
     "insurableBase"
@@ -202,7 +203,7 @@ function showErrors(errs) {
 function clearResults() {
   [
     "totalAdditions","totalAdjustments","payrollDeductions","grossMonthly","siMonthly","taxableMonthly",
-    "taxesMonthly","fundsMonthly","netMonthly","otherDeductions","paidMonthly",
+    "taxesMonthly","fundsMonthly","netMonthly","penaltiesLatency","otherDeductions","paidMonthly",
     "hourlyRate","dayRate","overtimeValue","lateDeducted","companySiMonthly","taxableAnnual","taxesAnnual",
     "totalCostExcludingTransportation"
   ].forEach((id) => {
@@ -230,15 +231,16 @@ function clearResults() {
  *   Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
  *   Net                = Gross - Employee S.I. - Taxes - Other funds
- *   Other deductions   = (Penalty days + max(0, Late hours - grace) / 8) x day value
- *   Paid               = Net - Other deductions - Salary advance - Medical insurance
+ *   Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
+ *   Other deductions   = Medical insurance + Union membership
+ *   Paid               = Net - Penalties and latency - Salary advance - Other deductions
  */
 let PAYROLL_FORMULAS = window.PayrollFormulas.compile(null);
 let payrollFormulasNote = "";
 
 function computeMonth(p) {
   const PF = window.PayrollFormulas;
-  const scope = PF.run(PAYROLL_FORMULAS, PF.fromPageInputs({ ...p, unionMembership: 0 }), {
+  const scope = PF.run(PAYROLL_FORMULAS, PF.fromPageInputs(p), {
     employee_si_pct: DEFAULT_EMPLOYEE_SI_RATE_PCT,
     company_si_pct: DEFAULT_COMPANY_SI_RATE_PCT,
     personal_exemption: DEFAULT_PERSONAL_EXEMPTION_ANNUAL,
@@ -293,6 +295,7 @@ function calculate(opts) {
     adjustmentHours: v("adjustmentHours"),
     salaryAdjustment: v("salaryAdjustment"),
     medicalInsurance: v("medicalInsurance"),
+    unionMembership: v("unionMembership"),
     advanceLoan: v("advanceLoan"),
   };
 
@@ -313,6 +316,7 @@ function calculate(opts) {
   if (!Number.isFinite(p.adjustmentHours)) errs.push("Adjusted hours is not a valid number.");
   if (!Number.isFinite(p.salaryAdjustment)) errs.push("Salary adjustment is not a valid number.");
   validateNonNegative("Medical insurance", p.medicalInsurance, errs);
+  validateNonNegative("Union membership", p.unionMembership, errs);
   validateNonNegative("Salary advance", p.advanceLoan, errs);
 
   if (errs.length) {
@@ -348,6 +352,7 @@ function calculate(opts) {
   setText("taxesMonthly", fmtEGP(r.taxes));
   setText("fundsMonthly", fmtEGP(r.funds));
   setText("netMonthly", fmtEGP(r.net));
+  setText("penaltiesLatency", fmtEGP(r.penaltiesLatency));
   setText("otherDeductions", fmtEGP(r.otherDeductions));
   setText("paidMonthly", fmtEGP(r.paid));
 
@@ -375,7 +380,7 @@ function computeNetMonthlyForBasicGross(basicGross, p) {
     incentive: 0, bonus: 0, overtimeHours: 0,
     deductionDays: 0, lateHours: 0, penaltiesDays: 0,
     adjustmentDays: 0, adjustmentHours: 0, salaryAdjustment: 0,
-    medicalInsurance: 0, advanceLoan: 0,
+    medicalInsurance: 0, unionMembership: 0, advanceLoan: 0,
   });
   if (r.gross < 0) return { ok: false, reason: "Gross salary became negative." };
   return { ok: true, netMonthly: r.paid, taxMonthly: r.taxes, martyrsMonthly: r.funds, siMonthly: r.siEmployee };
@@ -530,6 +535,7 @@ function resetForm() {
   $("penaltiesDays").value = "";
 
   $("medicalInsurance").value = "";
+  $("unionMembership").value = "";
   $("advanceLoan").value = "";
 
   $("insurableBase").value = "";
@@ -696,7 +702,7 @@ function initCalculatorBindings() {
     "basicGross","allowances","incentive","bonus",
     "overtimeHours","deductionDays","deductionHours","penaltiesDays",
     "adjustmentDays","adjustmentHours","salaryAdjustment",
-    "medicalInsurance","advanceLoan",
+    "medicalInsurance","unionMembership","advanceLoan",
     "insurableBase",
     "solveTargetNet","solveInsurableBase","solveAllowances"
   ].forEach((id) => {
@@ -720,7 +726,7 @@ const CALC_FIELD_IDS = [
   "basicGross", "insurableBase", "allowances", "incentive", "bonus",
   "overtimeHours", "deductionDays", "deductionHours", "penaltiesDays",
   "adjustmentDays", "adjustmentHours", "salaryAdjustment",
-  "medicalInsurance", "advanceLoan"
+  "medicalInsurance", "unionMembership", "advanceLoan"
 ];
 
 // Same cycle as the Attendance Tracker: a period runs from the 21st to the 20th.
@@ -1007,9 +1013,11 @@ function payslipHtml() {
     line("Taxes", r.taxes),
     line("Other funds (martyrs' fund)", r.funds),
     total("Net salary", r.net),
-    line("Other deductions", r.otherDeductions, r.otherDeductionDays ? `${fmtNumber(r.otherDeductionDays)} d` : ""),
+    line("Penalties and latency", r.penaltiesLatency, r.penaltiesLatencyDays ? `${fmtNumber(r.penaltiesLatencyDays)} d` : ""),
     line("Salary advance", p.advanceLoan),
     line("Medical insurance", p.medicalInsurance),
+    line("Union membership", p.unionMembership),
+    total("Other deductions", r.otherDeductions),
   ].join("");
 
   const info = [

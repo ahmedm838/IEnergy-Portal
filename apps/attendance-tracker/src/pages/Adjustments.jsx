@@ -401,7 +401,7 @@ function AdjustmentForm({ value, employees, currency, lockFor, onCancel, onSave 
             onChange={(e) => set({ bonus: e.target.value })}
           />
         </Field>
-        <Field label="Penalties (days)" hint="Counts toward Other Deductions.">
+        <Field label="Penalties (days)" hint="Counts toward Penalties and latency.">
           <Input
             type="number"
             step="0.25"

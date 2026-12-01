@@ -358,10 +358,11 @@ const PAYROLL_COLS = [
   ['صافي الراتب', 'Net Salary',             x => x.r.net,              'num'],
   ['أيام الجزاءات', 'Penalty Days',         x => x.p.penaltiesDays,    'qty'],
   ['ساعات التأخير المخصومة', 'Late Hours Deducted', x => x.r.lateDeductedHours, 'qty'],
-  ['خصومات أخرى', 'Other Deductions',       x => x.r.otherDeductions,  'num'],
+  ['جزاءات وتأخير', 'Penalties and Latency', x => x.r.penaltiesLatency, 'num'],
   ['السلف', 'Salary Advance',               x => x.p.advanceLoan,      'num'],
   ['التأمين الطبي الخاص', 'Medical Insurance', x => x.p.medicalInsurance, 'num'],
   ['اشتراك النقابة', 'Union Membership',    x => x.p.unionMembership,  'num'],
+  ['خصومات أخرى', 'Other Deductions (Medical Insurance + Union)', x => x.r.otherDeductions, 'num'],
   ['الراتب النقدي', 'Paid Salary',          x => x.r.paid,             'num'],
 ];
 const NUMERIC = k => k === 'num' || k === 'qty';

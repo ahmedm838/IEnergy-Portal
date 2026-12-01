@@ -131,12 +131,12 @@
         <label class="field">
           <span>Late hours</span>
           <input id="deductionHours" inputmode="decimal" placeholder="e.g. 4" />
-          <small class="hint">All late hours. First <span data-grace>2</span> h not deducted; (rest ÷ 8) × day → Other deductions.</small>
+          <small class="hint">All late hours. First <span data-grace>2</span> h not deducted; (rest ÷ 8) × day → Penalties and latency.</small>
         </label>
         <label class="field">
           <span>Penalty days</span>
           <input id="penaltiesDays" inputmode="decimal" placeholder="e.g. 0.5" />
-          <small class="hint">Absence + other penalties. Days × day → Other deductions.</small>
+          <small class="hint">Absence + other penalties. Days × day → Penalties and latency.</small>
         </label>
         <label class="field">
           <span>Adjusted days</span>
@@ -156,7 +156,12 @@
         <label class="field">
           <span>Medical insurance (EGP)</span>
           <input id="medicalInsurance" inputmode="decimal" placeholder="e.g. 250" />
-          <small class="hint">Deducted from the paid salary.</small>
+          <small class="hint">Part of Other deductions.</small>
+        </label>
+        <label class="field">
+          <span>Union membership (EGP)</span>
+          <input id="unionMembership" inputmode="decimal" placeholder="e.g. 10" />
+          <small class="hint">Part of Other deductions.</small>
         </label>
         <label class="field">
           <span>Salary advance (EGP)</span>
@@ -218,14 +223,19 @@
     <small class="hint formula" data-formula="net">Gross − Employee S.I. share − Taxes − Other funds</small>
   </div>
   <div class="kpi">
+    <div class="label">Penalties and latency</div>
+    <div class="value" id="penaltiesLatency">—</div>
+    <small class="hint formula" data-formula="late_deducted_hours,penalties_latency_days,penalties_latency">(Penalty days + max(0, Late hours − <span data-grace>2</span>) ÷ 8) × day</small>
+  </div>
+  <div class="kpi">
     <div class="label">Other deductions</div>
     <div class="value" id="otherDeductions">—</div>
-    <small class="hint formula" data-formula="late_deducted_hours,other_deduction_days,other_deductions">(Penalty days + max(0, Late hours − <span data-grace>2</span>) ÷ 8) × day</small>
+    <small class="hint formula" data-formula="other_deductions">Medical insurance + Union membership</small>
   </div>
   <div class="kpi net">
     <div class="label">Paid salary</div>
     <div class="value" id="paidMonthly">—</div>
-    <small class="hint formula" data-formula="paid">Net − Other deductions − Salary advance − Medical insurance</small>
+    <small class="hint formula" data-formula="paid">Net − Penalties and latency − Salary advance − Other deductions</small>
   </div>
 </div>
 
@@ -309,8 +319,8 @@
     </div>
   </main>
 
-  <script src="../payroll-formulas.js?v=1"></script>
-  <script src="app.js?v=20261201_1"></script>
+  <script src="../payroll-formulas.js?v=2"></script>
+  <script src="app.js?v=20261201_2"></script>
   <script src="../auth.js?v=20"></script>
   <script>
     (function () {
