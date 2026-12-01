@@ -258,20 +258,32 @@ export default function HoursReport() {
           title="Hours by employee"
           subtitle={`${range.from} to ${range.to}${search ? ` · Search: ${search}` : ''}`}
           actions={
-            <>
-              <Input
-                placeholder="Search code, English / Arabic name, title, department…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="no-print w-72"
-              />
-              <Button variant="secondary" size="sm" onClick={() => window.print()}>
+            // One row: the search box, Print and Export Excel side by side
+            // at the same height. The box is a fixed width on its own so
+            // its w-full never pushes the buttons onto a second line.
+            <div className="flex w-full items-stretch gap-2 sm:w-auto">
+              <div className="no-print min-w-0 flex-1 sm:w-72 sm:flex-none">
+                <Input
+                  placeholder="Search code, English / Arabic name, title, department…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => window.print()}
+              >
                 Print
               </Button>
-              <Button size="sm" onClick={handleExport} disabled={filtered.length === 0 || exporting}>
+              <Button
+                size="sm"
+                onClick={handleExport}
+                disabled={filtered.length === 0 || exporting}
+              >
                 {exporting ? 'Preparing…' : 'Export Excel'}
               </Button>
-            </>
+            </div>
           }
         />
         {loading ? (
