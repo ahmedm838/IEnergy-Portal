@@ -792,6 +792,12 @@ body.home .container {
 }
 body.home .container > .section { margin-top: 0; }
 
+/* The footer's rule sits right under the last section: the container's
+   16px flex gap is the only space above it (it had the footer's 14px
+   margin and the address block's 18px stacked on top as well). */
+body.home .container > .footer { margin-top: 0; }
+body.home .footer-contact { margin-top: 0; }
+
 /* The totals line under the balances. */
 .dash-table tfoot td {
   border-top: 2px solid var(--line);
