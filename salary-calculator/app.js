@@ -1015,9 +1015,7 @@ function payslipHtml() {
     total("Net salary", r.net),
     line("Penalties and latency", r.penaltiesLatency, r.penaltiesLatencyDays ? `${fmtNumber(r.penaltiesLatencyDays)} d` : ""),
     line("Salary advance", p.advanceLoan),
-    line("Medical insurance", p.medicalInsurance),
-    line("Union membership", p.unionMembership),
-    total("Other deductions", r.otherDeductions),
+    line("Other deductions", r.otherDeductions),
   ].join("");
 
   const info = [
