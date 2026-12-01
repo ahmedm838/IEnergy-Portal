@@ -809,8 +809,15 @@ async function loadPayslipEmployees() {
         .select("id, code, name, arabic_name, title, si_no, si_basic_wage, department_id, is_active")
         .eq("is_active", true)
         .order("code"),
-      supabase.from("departments").select("id, name, sector_id"),
-      supabase.from("sectors").select("id, name"),
+      // Kept in this tab for a while (IEnergyAuth.cachedLookup).
+      window.IEnergyAuth.cachedLookup("sc-departments", async () => {
+        const r = await supabase.from("departments").select("id, name, sector_id");
+        return r.error ? null : r.data || [];
+      }).then((data) => ({ data })),
+      window.IEnergyAuth.cachedLookup("sc-sectors", async () => {
+        const r = await supabase.from("sectors").select("id, name");
+        return r.error ? null : r.data || [];
+      }).then((data) => ({ data })),
     ]);
     if (emps.error) throw emps.error;
     const sectorName = new Map((secs.data || []).map((s) => [s.id, s.name]));

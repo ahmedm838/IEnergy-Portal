@@ -28,7 +28,12 @@ window.RepoStore = (() => {
   /* Loaded lists are kept in the workspace's RAM (shared by every page in
      the iframe), so moving between pages does not ask again. A copy younger
      than FRESH_MS is used as it is. */
-  const FRESH_MS=30000;
+  /* Five minutes, from thirty seconds. Every save still carries the
+     version it was loaded at, so a copy that has gone out of date can
+     never overwrite a newer one -- the save is refused and says so -- and
+     the transactions list, which matters most, is still read fresh where
+     it is checked. */
+  const FRESH_MS=5*60*1000;
   const cache=memory.repoCache || (memory.repoCache=Object.create(null));
   const copy=value=>JSON.parse(JSON.stringify(value));
   const pending={};

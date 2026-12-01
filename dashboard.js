@@ -33,7 +33,7 @@
      database plan counts every byte sent, and these figures only move
      when somebody saves attendance. A reload after five minutes, or a
      new tab, asks again. */
-  const CACHE_MS = 5 * 60 * 1000;
+  const CACHE_MS = 10 * 60 * 1000;
   function cacheGet(key) {
     try {
       const hit = JSON.parse(sessionStorage.getItem(key));

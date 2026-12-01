@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, run } from './supabase'
+import { cachedQuery, peekCached, settle, clearQueryCache } from './queryCache'
 
 /*
  * The comment below always said "fetched once per session and shared".
@@ -19,6 +20,8 @@ let lookupsValue = null
 export function clearLookupsCache() {
   lookupsCache = null
   lookupsValue = null
+  // The short-lived employee, lock and report reads go with it.
+  clearQueryCache()
   // The portal pages keep their own short-lived copies of these lists in
   // this tab (keys starting ienergy-lookups:); a change here drops them.
   try {
@@ -228,40 +231,48 @@ export function useLookups() {
  * prints it under the department name.
  */
 export function useEmployees({ activeOnly = true } = {}) {
-  const [employees, setEmployees] = useState([])
-  const [loading, setLoading] = useState(true)
+  const key = `employees:${activeOnly ? 'active' : 'all'}`
+  // Drawn at once from a fresh copy another page fetched a moment ago.
+  const [employees, setEmployees] = useState(() => peekCached(key) ?? [])
+  const [loading, setLoading] = useState(() => peekCached(key) === undefined)
   const [error, setError] = useState(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async ({ force = false } = {}) => {
+    if (peekCached(key) === undefined || force) setLoading(true)
     try {
-      let query = supabase
-        .from('employees')
-        .select(
-          `id, code, name, arabic_name, title, email, username, role, custom_role, is_active, si_no, auth_user_id,
-           company_mobile, personal_mobile, office_number, weekend,
-           site_id, department_id, status_id, level_id,
-           has_meal, has_allowance, has_overtime, has_incentive, has_deductions,
-           annual_leave_balance, unplanned_leave_balance,
-           sites ( id, name ),
-           departments ( id, name, sectors ( id, name ) ),
-           employee_levels ( id, code, name ),
-           employee_statuses ( id, name, in_payroll, allows_records )`,
-        )
-        .order('code')
-      if (activeOnly) query = query.eq('is_active', true)
-      setEmployees(await run(query))
+      const rows = await cachedQuery(key, async () => {
+        let query = supabase
+          .from('employees')
+          .select(
+            `id, code, name, arabic_name, title, email, username, role, custom_role, is_active, si_no, auth_user_id,
+             company_mobile, personal_mobile, office_number, weekend,
+             site_id, department_id, status_id, level_id,
+             has_meal, has_allowance, has_overtime, has_incentive, has_deductions,
+             annual_leave_balance, unplanned_leave_balance,
+             sites ( id, name ),
+             departments ( id, name, sectors ( id, name ) ),
+             employee_levels ( id, code, name ),
+             employee_statuses ( id, name, in_payroll, allows_records )`,
+          )
+          .order('code')
+        if (activeOnly) query = query.eq('is_active', true)
+        return settle(key, await run(query))
+      }, { force })
+      setEmployees(rows)
       setError(null)
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
     }
-  }, [activeOnly])
+  }, [key, activeOnly])
 
   useEffect(() => {
     load()
   }, [load])
 
-  return { employees, loading, error, reload: load }
+  // reload() is called after a change, so it always goes to the database.
+  const reload = useCallback(() => load({ force: true }), [load])
+
+  return { employees, loading, error, reload }
 }

@@ -23,8 +23,34 @@ if (!isConfigured && import.meta.env.DEV) {
   )
 }
 
+/* Short-lived read caches (employees, locked periods, the employee
+   report) are only safe if any write empties them. Rather than trust
+   every save button to remember, the client itself notices writes: any
+   request to the database that is not a read moves dataVersion on, and
+   a cache made under an older version is thrown away.
+
+   RPCs are POSTs whether they read or write, so the read-only ones are
+   named here by prefix. An unknown RPC counts as a write: the cost of a
+   wrong guess that way is one extra request, not stale figures. */
+let dataVersion = 0
+export const getDataVersion = () => dataVersion
+const READ_RPC = /\/rest\/v1\/rpc\/(report_|app_lookups|employee_directory|list_|is_|default_|verify_)/
+
+function trackingFetch(input, init) {
+  try {
+    const target = typeof input === 'string' ? input : input?.url ?? ''
+    const method = String(init?.method ?? (typeof input === 'object' && input?.method) ?? 'GET').toUpperCase()
+    if (target.includes('/rest/v1/') && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+      && !READ_RPC.test(target)) {
+      dataVersion += 1
+    }
+  } catch { /* counting is a nicety; the request goes ahead regardless */ }
+  return fetch(input, init)
+}
+
 export const supabase = isConfigured
   ? createClient(url, anonKey, {
+      global: { fetch: trackingFetch },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

@@ -5,6 +5,7 @@ import ColumnFilterTh from '../components/ColumnFilterTh'
 import WhatsAppButton, { whatsAppNumber, leaveBalanceMessage } from '../components/WhatsAppButton'
 import { supabase, run } from '../lib/supabase'
 import { useLookups, useEmployees } from '../lib/useLookups'
+import { cachedQuery } from '../lib/queryCache'
 import { exportEmployeeReport, prefetchExcel } from '../lib/exportXlsx'
 import {
   dateLabel,
@@ -167,7 +168,10 @@ export default function EmployeeReport() {
     setLoading(true)
     setError(null)
     try {
-      const [summaryData, recordData] = await Promise.all([
+      /* Kept a few minutes (queryCache.js), so switching between
+         employees or periods already viewed, or coming back from another
+         page, does not ask again. Any save empties it. */
+      const [summaryData, recordData] = await cachedQuery(`report:${employeeId}:${range.from}:${range.to}`, () => Promise.all([
         run(
           supabase.rpc('report_employee_summary', {
             p_employee_id: employeeId,
@@ -184,7 +188,7 @@ export default function EmployeeReport() {
             .lte('work_date', range.to)
             .order('work_date'),
         ),
-      ])
+      ]))
       setSummary(summaryData)
       setRecords(recordData)
     } catch (err) {

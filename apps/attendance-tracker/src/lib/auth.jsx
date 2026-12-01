@@ -33,6 +33,8 @@ function purgeStoredSession() {
     keys.forEach((key) => localStorage.removeItem(key))
     // The page access read for this person goes with their session.
     sessionStorage.removeItem('ienergy_page_access_v1')
+    localStorage.removeItem('ienergy_page_access_v1:shared')
+    localStorage.removeItem('ienergy_portal_profile_v1:shared')
   } catch {
     // Storage can be unavailable in private mode; signOut below still runs.
   }
@@ -102,10 +104,33 @@ export async function resolveEmail(identifier) {
    If the confirmed role differs from the cached one the app reloads,
    because it was built for the wrong person. */
 const PROFILE_CACHE_KEY = 'ienergy_tracker_profile_v1'
+// A copy shared by every tab, so a second tab is not a second sign-in
+// check. Only believed for the account whose token is stored now.
+const SHARED_PROFILE_KEY = 'ienergy_tracker_profile_shared_v1'
+// How long a confirmed profile is trusted without asking again. The
+// same window as the portal's (auth.js), and the session check below.
+const PROFILE_FRESH_MS = 9 * 60 * 1000
+
+/* The signed-in auth user's id, read from the stored token. */
+function storedUserId() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (!key || !/^sb-.*-auth-token$/.test(key)) continue
+      return JSON.parse(localStorage.getItem(key))?.user?.id ?? null
+    }
+  } catch { /* unreadable */ }
+  return null
+}
 
 function readCachedProfile() {
   try {
-    const raw = sessionStorage.getItem(PROFILE_CACHE_KEY)
+    let raw = sessionStorage.getItem(PROFILE_CACHE_KEY)
+    if (!raw) {
+      const shared = JSON.parse(localStorage.getItem(SHARED_PROFILE_KEY))
+      const uid = storedUserId()
+      if (shared && shared._uid && shared._uid === uid) raw = JSON.stringify(shared)
+    }
     if (!raw) return null
     const parsed = JSON.parse(raw)
     return parsed && parsed.id ? parsed : null
@@ -114,13 +139,27 @@ function readCachedProfile() {
   }
 }
 
-function writeCachedProfile(value) {
+function writeCachedProfile(value, uid) {
   try {
-    if (value) sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(value))
-    else sessionStorage.removeItem(PROFILE_CACHE_KEY)
+    if (value) {
+      const stamped = { ...value, _uid: uid ?? value._uid ?? null, _at: Date.now() }
+      sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(stamped))
+      localStorage.setItem(SHARED_PROFILE_KEY, JSON.stringify(stamped))
+    } else {
+      sessionStorage.removeItem(PROFILE_CACHE_KEY)
+      localStorage.removeItem(SHARED_PROFILE_KEY)
+    }
   } catch {
     // Private mode: the app still works, it just asks every time.
   }
+}
+
+/* A profile this tab, or another, confirmed with the server a few
+   minutes ago for this same account: used instead of asking again. */
+function freshCachedProfile(uid) {
+  const cached = readCachedProfile()
+  if (!cached || !uid || cached._uid !== uid) return null
+  return Date.now() - Number(cached._at || 0) < PROFILE_FRESH_MS ? cached : null
 }
 
 /* Is there a stored token that has not expired? Read straight out of
@@ -176,7 +215,11 @@ export function AuthProvider({ children }) {
   // directly: it would still be true after saving and bounce the user
   // straight back to the password screen.
 
-  const loadProfile = useCallback(async (activeSession) => {
+  // The profile request in flight, so the session read and the auth
+  // event that both fire on arrival make one request between them.
+  const inFlight = useRef(null)
+
+  const loadProfile = useCallback(async (activeSession, { force = false } = {}) => {
     if (!activeSession?.user) {
       setProfile(null)
       writeCachedProfile(null)
@@ -184,6 +227,25 @@ export function AuthProvider({ children }) {
       loadedForUser.current = null
       return
     }
+    const uid = activeSession.user.id
+    /* Confirmed a few minutes ago, here or in another tab: no request.
+       The session check below still asks the server every few minutes,
+       and row level security guards every query regardless. */
+    const fresh = !force && freshCachedProfile(uid)
+    if (fresh) {
+      setProfileError(null)
+      setProfile(fresh)
+      loadedForUser.current = uid
+      setProfileLoading(false)
+      return
+    }
+    if (!force && inFlight.current?.uid === uid) return inFlight.current.promise
+    const promise = fetchProfile(activeSession)
+    inFlight.current = { uid, promise }
+    try { return await promise } finally { if (inFlight.current?.promise === promise) inFlight.current = null }
+  }, [])
+
+  const fetchProfile = async (activeSession) => {
     setProfileLoading(true)
     try {
       const { data, error } = await supabase
@@ -208,7 +270,7 @@ export function AuthProvider({ children }) {
       const drawnWith = readCachedProfile()
       setProfileError(null)
       setProfile(data)
-      writeCachedProfile(data)
+      writeCachedProfile(data, activeSession.user.id)
       
       /* The page may already have been drawn from the cache. If the
          confirmed role is not the cached one -- somebody changed it, or
@@ -228,7 +290,7 @@ export function AuthProvider({ children }) {
     } finally {
       setProfileLoading(false)
     }
-  }, [])
+  }
 
   useEffect(() => {
     if (!isConfigured) {
@@ -327,7 +389,12 @@ export function AuthProvider({ children }) {
        The time of the last check is shared with the portal through the
        same key it uses, so the whole browser makes one request a minute
        however many tabs are open. */
-    const SESSION_CHECK_MS = 60 * 1000
+    /* Nine minutes, the same as the portal's auth.js. The two share the
+       key below, so the shorter of them set the pace for the whole
+       browser: while this app was open anywhere, every portal tab was
+       asking once a minute too. Nine stays under the ten-minute idle
+       sign-out, which is the bound that matters (see auth.js). */
+    const SESSION_CHECK_MS = 9 * 60 * 1000
     const CHECK_KEY = "ienergy-session-checked"
 
     const claimCheck = () => {
@@ -390,7 +457,7 @@ export function AuthProvider({ children }) {
       isSuperAdmin: role === 'super_admin',
       isAdmin: role === 'admin' || role === 'super_admin',
       canRead: role === 'admin' || role === 'super_admin' || role === 'user' || role === 'finance',
-      refreshProfile: () => loadProfile(session),
+      refreshProfile: () => loadProfile(session, { force: true }),
       signIn: async (identifier, password) =>
         supabase.auth.signInWithPassword({
           email: await resolveEmail(identifier),

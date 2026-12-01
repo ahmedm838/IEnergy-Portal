@@ -95,15 +95,58 @@
     }
   }
 
+  /* Shared between tabs.
+
+     Both copies used to live in sessionStorage, which is one tab's
+     alone: every tile opened in a new tab -- and the Form Designer
+     always opens one -- started cold and asked the server again who was
+     signed in, which employee that was, and the three Page access
+     tables. Five requests, each with its CORS preflight, for answers the
+     tab beside it had a minute ago.
+
+     So a copy is also kept in localStorage, stamped with the auth user
+     it belongs to, and a tab with nothing of its own adopts it -- but
+     only while the stored token is that same user's. Signing out removes
+     the token, so a copy can never outlive the session it came from or
+     be read by the next person to sign in. */
+  function storedUserId() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SESSION_KEY));
+      return (parsed && parsed.user && parsed.user.id) || null;
+    } catch (_) { return null; }
+  }
+
+  function readShared(key) {
+    try {
+      const own = sessionStorage.getItem(key);
+      if (own) return JSON.parse(own);
+      const shared = JSON.parse(localStorage.getItem(key + ':shared'));
+      const uid = storedUserId();
+      if (!shared || !uid || shared.uid !== uid) return null;
+      sessionStorage.setItem(key, JSON.stringify(shared.value));
+      return shared.value;
+    } catch (_) { return null; }
+  }
+
+  function writeShared(key, value) {
+    try {
+      if (value == null) {
+        sessionStorage.removeItem(key);
+        localStorage.removeItem(key + ':shared');
+        return;
+      }
+      sessionStorage.setItem(key, JSON.stringify(value));
+      const uid = storedUserId();
+      if (uid) localStorage.setItem(key + ':shared', JSON.stringify({ uid, value }));
+    } catch (_) { /* private mode; the page still works, just slower */ }
+  }
+
   function cachedProfile() {
-    try { return JSON.parse(sessionStorage.getItem(PROFILE_KEY)); } catch (_) { return null; }
+    return readShared(PROFILE_KEY);
   }
 
   function rememberProfile(who) {
-    try {
-      if (who) sessionStorage.setItem(PROFILE_KEY, JSON.stringify({ ...who, confirmedAt: Date.now() }));
-      else sessionStorage.removeItem(PROFILE_KEY);
-    } catch (_) { /* private mode; the page still works, just slower */ }
+    writeShared(PROFILE_KEY, who ? { ...who, confirmedAt: Date.now() } : null);
   }
 
   /* Where this file lives, read while it is being executed, which is
@@ -148,18 +191,19 @@
      own rule (allowedRoles) still holds, so a failed read can neither
      lock anybody out nor let anybody in that the page would refuse.
 
-     Read once and kept in this tab for a couple of minutes: a change in
-     Settings reaches every page within that time, or at once on the next
-     sign-in. What a page can read is still row level security's call. */
+     Read once and shared by every tab for ten minutes: a change in
+     Settings reaches every page within that time, at once in the tab
+     where it was made, or on the next sign-in. It was two minutes, which
+     made these three small tables the most repeated reads on the site
+     for something a super admin changes a few times a year. What a page
+     can read is still row level security's call. */
   const PAGE_ACCESS_KEY = 'ienergy_page_access_v1';
-  const PAGE_ACCESS_FRESH_MS = 2 * 60 * 1000;
+  const PAGE_ACCESS_FRESH_MS = 10 * 60 * 1000;
   let pageAccess = null; // { map: { page: { user: bool, admin: bool } }, at }
 
   (function readPageAccessCache() {
-    try {
-      const raw = JSON.parse(sessionStorage.getItem(PAGE_ACCESS_KEY));
-      if (raw && raw.map && raw.at) pageAccess = raw;
-    } catch (_) { /* nothing cached */ }
+    const raw = readShared(PAGE_ACCESS_KEY);
+    if (raw && raw.map && raw.at) pageAccess = raw;
   })();
 
   /* Fresh, and carrying the main page's tile order (page_order) -- a
@@ -197,7 +241,7 @@
       const roleNames = {};
       for (const row of (roleRows.error ? [] : roleRows.data) || []) roleNames[row.key] = row.name;
       pageAccess = { map, order, names, roleNames, at: Date.now() };
-      try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(pageAccess)); } catch (_) {}
+      writeShared(PAGE_ACCESS_KEY, pageAccess);
     } catch (_) {
       /* Kept as it was, stale or not there: the pages' own rules stand in. */
     }
@@ -211,7 +255,7 @@
 
   function forgetPageAccess() {
     pageAccess = null;
-    try { sessionStorage.removeItem(PAGE_ACCESS_KEY); } catch (_) {}
+    writeShared(PAGE_ACCESS_KEY, null);
   }
 
   /* true or false when the table answers; null when it does not, and the
@@ -259,6 +303,34 @@
     if (!document.documentElement.dataset.ownTitle) document.documentElement.dataset.ownTitle = document.title;
     const t = document.documentElement.dataset.ownTitle;
     document.title = t.includes(own) ? t.replace(own, name) : name;
+  }
+
+  /* Small reference lists -- sectors, departments, levels -- kept for a
+     quarter of an hour in this tab, the way HR Documents already kept
+     them. They change when a super admin edits Settings, and the
+     tracker's Settings page drops every copy (keys ienergy-lookups:) when
+     it does. Only lists like these: never employee records, never
+     payroll settings, which have to be the current ones. */
+  const LOOKUP_MS = 15 * 60 * 1000;
+  async function cachedLookup(key, load, ttl) {
+    const full = 'ienergy-lookups:' + key;
+    try {
+      const hit = JSON.parse(sessionStorage.getItem(full));
+      if (hit && Date.now() - hit.at < (ttl || LOOKUP_MS)) return hit.rows;
+    } catch (_) { /* no storage: ask every time */ }
+    const rows = await load();
+    if (rows) {
+      try { sessionStorage.setItem(full, JSON.stringify({ at: Date.now(), rows })); } catch (_) {}
+    }
+    return rows;
+  }
+
+  function forgetLookups() {
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('ienergy-lookups:') || k.startsWith('ienergy-dash')) sessionStorage.removeItem(k);
+      });
+    } catch (_) {}
   }
 
   // Who is signed in, once we know. Null until then, and null is not the
@@ -404,6 +476,9 @@
     rememberProfile(null);
     forgetPageAccess();
     clearLegacy();
+    forgetLookups();
+    // The tracker's copy of the same profile (apps/attendance-tracker).
+    try { localStorage.removeItem('ienergy_tracker_profile_shared_v1'); } catch (_) {}
     try {
       const supabase = await getClient();
       const { error } = await supabase.auth.signOut();
@@ -1172,6 +1247,7 @@
     setPassword,
     openChangePassword,
     getClient,
+    cachedLookup,
     loadPageAccess,
     canOpenPage,
     pageOrder,

@@ -22,10 +22,18 @@ const fold = (s) => String(s ?? '').toLowerCase()
 
 async function load() {
   const supabase = await IEnergyAuth.getClient()
+  /* The three small lists are kept in this tab for a while
+     (IEnergyAuth.cachedLookup); only the people are asked for every
+     time. Wrapped back into { data, error } so the rest reads the same. */
+  const lookup = (key, query) => IEnergyAuth.cachedLookup(key, async () => {
+    const r = await query
+    if (r.error) throw r.error
+    return r.data || []
+  }).then((data) => ({ data, error: null }), (error) => ({ data: null, error }))
   const [sectors, departments, levels, people] = await Promise.all([
-    supabase.from('sectors').select('id, name, name_ar, sort_order').order('sort_order').order('id'),
-    supabase.from('departments').select('id, name, name_ar, sector_id, sort_order').order('sort_order').order('id'),
-    supabase.from('employee_levels').select('id, code, name, rank').order('rank', { ascending: false }),
+    lookup('cs-sectors', supabase.from('sectors').select('id, name, name_ar, sort_order').order('sort_order').order('id')),
+    lookup('cs-departments', supabase.from('departments').select('id, name, name_ar, sector_id, sort_order').order('sort_order').order('id')),
+    lookup('cs-levels', supabase.from('employee_levels').select('id, code, name, rank').order('rank', { ascending: false })),
     supabase.rpc('employee_directory'),
   ])
   for (const r of [sectors, departments, levels, people]) if (r.error) throw r.error
