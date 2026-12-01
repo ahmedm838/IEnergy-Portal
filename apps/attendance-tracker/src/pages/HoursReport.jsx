@@ -3,6 +3,7 @@ import PeriodLabel from '../components/PeriodLabel'
 import { supabase, run } from '../lib/supabase'
 import { useLookups } from '../lib/useLookups'
 import { exportSheet, prefetchExcel } from '../lib/exportXlsx'
+import { employeeMatcher } from '../lib/employeeMatch'
 import { payrollPeriod, payrollPeriodLabel, shiftPayrollPeriod, num } from '../lib/format'
 import {
   Alert,
@@ -36,10 +37,45 @@ export default function HoursReport() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [exporting, setExporting] = useState(false)
+  const [search, setSearch] = useState('')
+  // The report itself carries no Arabic name, so it is looked up once by
+  // employee id -- the code or a name in English or Arabic finds the
+  // person here as on every other page.
+  const [arabicNames, setArabicNames] = useState({})
 
   useEffect(() => {
     prefetchExcel()
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    run(supabase.from('employees').select('id, arabic_name'))
+      .then((data) => {
+        if (cancelled) return
+        const map = {}
+        for (const e of data ?? []) map[e.id] = e.arabic_name
+        setArabicNames(map)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Same search as the Employees page: code, English / Arabic name,
+  // title, site or department.
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return rows
+    const byPerson = employeeMatcher(search)
+    return rows.filter(
+      (r) =>
+        byPerson({ ...r, arabic_name: arabicNames[r.employee_id] }) ||
+        (r.title ?? '').toLowerCase().includes(needle) ||
+        (r.site ?? '').toLowerCase().includes(needle) ||
+        (r.department ?? '').toLowerCase().includes(needle),
+    )
+  }, [rows, search, arabicNames])
 
   const load = useCallback(async () => {
     if (range.from > range.to) return
@@ -71,24 +107,23 @@ export default function HoursReport() {
   }
 
   const totals = useMemo(() => {
-    const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0)
+    const sum = (k) => filtered.reduce((a, r) => a + Number(r[k] || 0), 0)
     return {
-      employees: rows.length,
+      employees: filtered.length,
       required: sum('required_hours'),
       worked: sum('worked_hours'),
       variance: sum('hours_variance'),
-      missingTimes: rows.reduce(
+      missingTimes: filtered.reduce(
         (a, r) => a + (Number(r.working_days || 0) - Number(r.days_with_times || 0)),
         0,
       ),
     }
-  }, [rows])
+  }, [filtered])
 
   const columns = useMemo(
     () => [
       { header: 'Code', key: 'code', numFmt: '0' },
       { header: 'Name', key: 'name' },
-      { header: 'S.I. No.', key: 'si_no' },
       { header: 'Title', key: 'title' },
       { header: 'Site', key: 'site' },
       { header: 'Department', key: 'department' },
@@ -118,11 +153,12 @@ export default function HoursReport() {
             ['Period', payrollPeriodLabel(range.to)],
             ['Site', site ? site.name : 'All sites'],
             ['Hours per working day', lookups.requiredHoursPerDay],
-            ['Employees', rows.length],
+            ['Employees', filtered.length],
+            ['Search', search || 'All employees'],
             ['Generated', new Date().toLocaleString()],
           ],
           columns,
-          rows: rows.map((r) => ({
+          rows: filtered.map((r) => ({
             ...r,
             code: Number(r.code),
             days_recorded: Number(r.days_recorded),
@@ -220,13 +256,19 @@ export default function HoursReport() {
       <Card>
         <CardHeader
           title="Hours by employee"
-          subtitle={`${range.from} to ${range.to}`}
+          subtitle={`${range.from} to ${range.to}${search ? ` · Search: ${search}` : ''}`}
           actions={
             <>
+              <Input
+                placeholder="Search code, English / Arabic name, title, department…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="no-print w-72"
+              />
               <Button variant="secondary" size="sm" onClick={() => window.print()}>
                 Print
               </Button>
-              <Button size="sm" onClick={handleExport} disabled={rows.length === 0 || exporting}>
+              <Button size="sm" onClick={handleExport} disabled={filtered.length === 0 || exporting}>
                 {exporting ? 'Preparing…' : 'Export Excel'}
               </Button>
             </>
@@ -239,6 +281,8 @@ export default function HoursReport() {
             This lists only employees whose Overtime switch is off and who have attendance recorded
             in the selected dates. Check the switch under Employees.
           </EmptyState>
+        ) : filtered.length === 0 ? (
+          <EmptyState title="No matching employees" />
         ) : (
           <div className="max-h-[70vh] overflow-auto">
             <table className="sticky-head frozen-id-cols w-full border-collapse">
@@ -252,13 +296,12 @@ export default function HoursReport() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((r) => {
+                {filtered.map((r) => {
                   const missing = Number(r.working_days) - Number(r.days_with_times)
                   return (
                     <tr key={r.employee_id} className="hover:bg-hover">
                       <Td className="tabular text-right">{r.code}</Td>
                       <Td className="font-medium text-ink">{r.name}</Td>
-                      <Td>{r.si_no}</Td>
                       <Td>{r.title}</Td>
                       <Td>{r.site}</Td>
                       <Td>{r.department}</Td>
