@@ -1053,9 +1053,12 @@ function payslipHtml() {
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   td .note { display: block; color: #666; font-size: 10.5px; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
-  .paid { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 2px solid #111; border-radius: 6px; font-size: 16px; font-weight: 700; }
-  .sign { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-  .sign div { border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
+  /* One row under the tables, same top position as before: signatures on the
+     left, a compact paid-salary box on the right. */
+  .bottom { margin-top: 16px; display: flex; align-items: flex-start; gap: 28px; }
+  .sign { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .sign div { margin-top: 37px; border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
+  .paid { flex: 0 0 auto; margin-left: auto; display: flex; gap: 18px; align-items: center; padding: 7px 12px; border: 2px solid #111; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
   footer { margin-top: 18px; color: #777; font-size: 10px; text-align: right; }
 </style></head><body>
 <header>
@@ -1067,8 +1070,10 @@ function payslipHtml() {
   <div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
   <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
 </section>
-<div class="paid"><span>Paid salary</span><span>${money(r.paid)} EGP</span></div>
-<div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
+<div class="bottom">
+  <div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
+  <div class="paid"><span>Paid salary</span><span>${money(r.paid)} EGP</span></div>
+</div>
 <footer>Printed ${escHtml(printed)}</footer>
 </body></html>`;
 }
