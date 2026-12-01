@@ -397,7 +397,7 @@ function renderPayroll(){
   tf.appendChild(fr); t.appendChild(tf);
   $('payrollCount').textContent = rows.length + ' employees';
   const s = settings;
-  $('calcNote').textContent = `Salary Calculator formulas with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h, overtime ×1.5, day = basic ÷ 30.` + (state.settingsNote ? ' ' + state.settingsNote : '');
+  $('calcNote').textContent = `Payroll formulas from Settings > Payroll, with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h.` + (s.formulasNote ? ' ' + s.formulasNote : '') + (state.settingsNote ? ' ' + state.settingsNote : '');
 }
 
 function transferRows(){

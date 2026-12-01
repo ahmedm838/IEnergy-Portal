@@ -8,8 +8,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initCalculatorBindings();
 });
 
-const OVERTIME_MULTIPLIER = 1.5;
-const HOURS_PER_DAY = 8;
 
 // Social insurance (employee insurable wage base) accepted range.
 // Requirement: any value outside this range must show an error and stop calculation.
@@ -154,27 +152,7 @@ function wireThousandsSeparators() {
  * 1.2M plus 27.5% above).
  */
 function calcAnnualTaxEG(annualTaxableIncome) {
-  const I = Math.max(0, Number(annualTaxableIncome) || 0);
-  const brackets = TAX_BRACKETS;
-  if (!brackets.length) return 0;
-
-  let merged = -1;
-  brackets.forEach((b, i) => {
-    if (b.all_from_above != null && I > Number(b.all_from_above)) merged = i;
-  });
-
-  let tax = 0;
-  let from = 0;
-  for (let i = 0; i < brackets.length; i++) {
-    const b = brackets[i];
-    const top = b.up_to == null ? Infinity : Number(b.up_to);
-    if (i < merged) { from = top; continue; }
-    const lo = i === merged ? 0 : from;
-    if (I > lo) tax += (Math.min(I, top) - lo) * (Number(b.rate) / 100);
-    from = top;
-    if (I <= top) break;
-  }
-  return tax;
+  return window.PayrollFormulas.annualTax(annualTaxableIncome, TAX_BRACKETS);
 }
 
 function validateNonNegative(name, n, errs) {
@@ -234,56 +212,60 @@ function clearResults() {
 }
 
 /**
- * The whole month in one place, used by the calculator and by the
- * "basic salary from target net" solver, so the two can never disagree.
+ * The whole month in one place, used by the calculator, the payslip and the
+ * "basic salary from target net" solver, so they can never disagree.
+ *
+ * The formulas come from Settings > Payroll > Payroll formulas
+ * (app_settings payroll_formulas), worked out by the shared
+ * ../payroll-formulas.js that the Payroll transfer uses too. Until somebody
+ * saves their own, the defaults there are exactly the formulas this page
+ * always had:
  *
  *   day value          = Basic / 30   (hourly = Basic / 240, x 8)
  *   Total additions    = Allowances + Incentive + Bonus + Overtime hrs x hourly x 1.5
  *   Total variables    = (Adjusted days + Adjusted hours / 8) x day value + Salary adjustment
  *   Payroll deductions = Deducted days x day value
- *   Gross              = Basic + Total additions + Total adjustments - Payroll deductions
+ *   Gross              = Basic + Total additions + Total variables - Payroll deductions
  *   Taxable            = Gross - Employee S.I. share
  *   Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
  *   Net                = Gross - Employee S.I. - Taxes - Other funds
- *                        (the company S.I. share is the company's cost, not the employee's)
  *   Other deductions   = (Penalty days + max(0, Late hours - grace) / 8) x day value
  *   Paid               = Net - Other deductions - Salary advance - Medical insurance
  */
+let PAYROLL_FORMULAS = window.PayrollFormulas.compile(null);
+let payrollFormulasNote = "";
+
 function computeMonth(p) {
-  const hourlyRate = p.basic / 240.0;
-  const dayRate = hourlyRate * HOURS_PER_DAY;
+  const PF = window.PayrollFormulas;
+  const scope = PF.run(PAYROLL_FORMULAS, PF.fromPageInputs({ ...p, unionMembership: 0 }), {
+    employee_si_pct: DEFAULT_EMPLOYEE_SI_RATE_PCT,
+    company_si_pct: DEFAULT_COMPANY_SI_RATE_PCT,
+    personal_exemption: DEFAULT_PERSONAL_EXEMPTION_ANNUAL,
+    late_grace: LATE_GRACE_HOURS,
+    brackets: TAX_BRACKETS,
+  }, "calc");
+  return PF.toResult(scope);
+}
 
-  const overtimeValue = p.overtimeHours * hourlyRate * OVERTIME_MULTIPLIER;
-  const totalAdditions = p.allowances + p.incentive + p.bonus + overtimeValue;
-  const adjustmentDaysTotal = p.adjustmentDays + p.adjustmentHours / HOURS_PER_DAY;
-  const totalAdjustments = adjustmentDaysTotal * dayRate + p.salaryAdjustment;
-  const payrollDeductions = p.deductionDays * dayRate;
-
-  const gross = p.basic + totalAdditions + totalAdjustments - payrollDeductions;
-
-  const siEmployee = p.insurableBase * (DEFAULT_EMPLOYEE_SI_RATE_PCT / 100.0);
-  const siCompany = p.insurableBase * (DEFAULT_COMPANY_SI_RATE_PCT / 100.0);
-
-  const taxable = gross - siEmployee;
-  const taxableAnnual = Math.max(0, taxable * 12 - DEFAULT_PERSONAL_EXEMPTION_ANNUAL);
-  const taxAnnualRaw = calcAnnualTaxEG(taxableAnnual);
-  const taxesAnnual = Number.isFinite(taxAnnualRaw) ? taxAnnualRaw : 0;
-  const taxes = taxesAnnual / 12;
-  const funds = Math.max(0, gross) * 0.0005;
-
-  const net = gross - siEmployee - taxes - funds;
-
-  const lateDeductedHours = Math.max(0, p.lateHours - LATE_GRACE_HOURS);
-  const otherDeductionDays = p.penaltiesDays + lateDeductedHours / HOURS_PER_DAY;
-  const otherDeductions = otherDeductionDays * dayRate;
-  const paid = net - otherDeductions - p.advanceLoan - p.medicalInsurance;
-
-  return {
-    hourlyRate, dayRate, overtimeValue, totalAdditions, adjustmentDaysTotal, totalAdjustments,
-    payrollDeductions, gross, siEmployee, siCompany, taxable, taxableAnnual, taxesAnnual, taxes,
-    funds, net, lateDeductedHours, otherDeductionDays, otherDeductions, paid,
-  };
+/** Show the saved formula under each result whose formula was changed in
+ *  Settings; the hand-written hints stay while a formula is the default. */
+function applyFormulaHints() {
+  const PF = window.PayrollFormulas;
+  const rows = PAYROLL_FORMULAS.rows;
+  const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+  const defaults = Object.fromEntries(PF.DEFAULT_ROWS.map((r) => [r.key, r.calc]));
+  const same = (a, b) => String(a || "").replace(/\s+/g, "") === String(b || "").replace(/\s+/g, "");
+  document.querySelectorAll("[data-formula]").forEach((el) => {
+    if (!el.dataset.original) el.dataset.original = el.innerHTML;
+    const keys = el.dataset.formula.split(",").filter((k) => byKey[k]);
+    const changed = keys.some((k) => !same(byKey[k].calc, defaults[k]));
+    if (!changed) { el.innerHTML = el.dataset.original; return; }
+    const text = (k) => PF.describe(byKey[k].calc, rows);
+    if (el.tagName === "DT") el.textContent = `${byKey[keys[0]].label} = ${text(keys[0])}`;
+    else if (keys.length === 1) el.textContent = text(keys[0]);
+    else el.textContent = keys.map((k) => `${byKey[k].label} = ${text(k)}`).join("; ");
+  });
 }
 
 // The last successful calculation (inputs + results), for the payslip.
@@ -618,7 +600,7 @@ async function loadSalarySettings() {
     const { data, error } = await supabase
       .from("app_settings")
       .select("key, value")
-      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct", "personal_exemption_annual", "late_grace_hours"]);
+      .in("key", ["salary_tax_brackets", "si_wage_min", "si_wage_max", "si_employee_share_pct", "si_company_share_pct", "personal_exemption_annual", "late_grace_hours", "payroll_formulas"]);
     if (error) throw error;
     const map = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
 
@@ -646,8 +628,20 @@ async function loadSalarySettings() {
         all_from_above: x.all_from_above == null ? null : Number(x.all_from_above)
       }));
     }
+    const f = window.PayrollFormulas.compile(map.payroll_formulas);
+    if (f.ok) { PAYROLL_FORMULAS = f; payrollFormulasNote = ""; }
+    else {
+      // A broken saved set must not produce a payslip: the defaults are used
+      // and the page says so.
+      PAYROLL_FORMULAS = window.PayrollFormulas.compile(null);
+      payrollFormulasNote = `The saved payroll formulas have an error (${f.errors[0].key}: ${f.errors[0].message}), so the default formulas are used. Fix them in Settings > Payroll.`;
+    }
+    applyFormulaHints();
     salarySettingsState = "ready";
-    if (note) note.hidden = true;
+    if (note) {
+      note.hidden = !payrollFormulasNote;
+      note.textContent = payrollFormulasNote;
+    }
   } catch (err) {
     salarySettingsState = "fallback";
     if (note) {

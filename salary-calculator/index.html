@@ -175,57 +175,57 @@
   <div class="kpi">
     <div class="label">Total additions</div>
     <div class="value" id="totalAdditions">—</div>
-    <small class="hint formula">Allowances + Incentive + Bonus + Overtime</small>
+    <small class="hint formula" data-formula="overtime_value,total_additions">Allowances + Incentive + Bonus + Overtime</small>
   </div>
   <div class="kpi">
     <div class="label">Total variables</div>
     <div class="value" id="totalAdjustments">—</div>
-    <small class="hint formula">(Adjusted days + Adjusted hours ÷ 8) × day + Salary adjustment</small>
+    <small class="hint formula" data-formula="adjusted_days_total,total_variables">(Adjusted days + Adjusted hours ÷ 8) × day + Salary adjustment</small>
   </div>
   <div class="kpi">
     <div class="label">Total payroll deductions</div>
     <div class="value" id="payrollDeductions">—</div>
-    <small class="hint formula">Deducted days × day</small>
+    <small class="hint formula" data-formula="payroll_deductions">Deducted days × day</small>
   </div>
   <div class="kpi">
     <div class="label">Gross salary</div>
     <div class="value" id="grossMonthly">—</div>
-    <small class="hint formula">Basic + Total additions + Total variables − Total payroll deductions</small>
+    <small class="hint formula" data-formula="gross">Basic + Total additions + Total variables − Total payroll deductions</small>
   </div>
   <div class="kpi">
     <div class="label">Employee S.I. share</div>
     <div class="value" id="siMonthly">—</div>
-    <small class="hint formula">S.I. Basic wage × employee %</small>
+    <small class="hint formula" data-formula="si_employee">S.I. Basic wage × employee %</small>
   </div>
   <div class="kpi">
     <div class="label">Taxable salary</div>
     <div class="value" id="taxableMonthly">—</div>
-    <small class="hint formula">Gross − Employee S.I. share</small>
+    <small class="hint formula" data-formula="taxable">Gross − Employee S.I. share</small>
   </div>
   <div class="kpi">
     <div class="label">Taxes</div>
     <div class="value" id="taxesMonthly">—</div>
-    <small class="hint formula">Tax table on (Taxable × 12 − <span data-exemption>20,000</span>) ÷ 12</small>
+    <small class="hint formula" data-formula="taxable_annual,taxes_annual,taxes">Tax table on (Taxable × 12 − <span data-exemption>20,000</span>) ÷ 12</small>
   </div>
   <div class="kpi">
     <div class="label">Other funds</div>
     <div class="value" id="fundsMonthly">—</div>
-    <small class="hint formula">Gross × 0.05% (martyrs' fund)</small>
+    <small class="hint formula" data-formula="other_funds">Gross × 0.05% (martyrs' fund)</small>
   </div>
   <div class="kpi">
     <div class="label">Net salary</div>
     <div class="value" id="netMonthly">—</div>
-    <small class="hint formula">Gross − Employee S.I. share − Taxes − Other funds</small>
+    <small class="hint formula" data-formula="net">Gross − Employee S.I. share − Taxes − Other funds</small>
   </div>
   <div class="kpi">
     <div class="label">Other deductions</div>
     <div class="value" id="otherDeductions">—</div>
-    <small class="hint formula">(Penalty days + max(0, Late hours − <span data-grace>2</span>) ÷ 8) × day</small>
+    <small class="hint formula" data-formula="late_deducted_hours,other_deduction_days,other_deductions">(Penalty days + max(0, Late hours − <span data-grace>2</span>) ÷ 8) × day</small>
   </div>
   <div class="kpi net">
     <div class="label">Paid salary</div>
     <div class="value" id="paidMonthly">—</div>
-    <small class="hint formula">Net − Other deductions − Salary advance − Medical insurance</small>
+    <small class="hint formula" data-formula="paid">Net − Other deductions − Salary advance − Medical insurance</small>
   </div>
 </div>
 
@@ -234,13 +234,13 @@
       <div class="breakdown">
         <h3>Breakdown</h3>
         <dl>
-          <div><dt>Hour (Basic ÷ 240)</dt><dd id="hourlyRate">—</dd></div>
-          <div><dt>Day (Basic ÷ 30)</dt><dd id="dayRate">—</dd></div>
-          <div><dt>Overtime value (Hours × hour × 1.5)</dt><dd id="overtimeValue">—</dd></div>
-          <div><dt>Late hours deducted = max(0, Late hours − <span data-grace>2</span>)</dt><dd id="lateDeducted">—</dd></div>
-          <div><dt>Company S.I. share (company cost, not deducted) = S.I. Basic wage × company %</dt><dd id="companySiMonthly">—</dd></div>
-          <div><dt>Taxable income (annual) = Taxable × 12 − <span data-exemption>20,000</span> (personal exemption)</dt><dd id="taxableAnnual">—</dd></div>
-          <div><dt>Taxes (annual)</dt><dd id="taxesAnnual">—</dd></div>
+          <div><dt data-formula="hourly_rate">Hour (Basic ÷ 240)</dt><dd id="hourlyRate">—</dd></div>
+          <div><dt data-formula="day_value">Day (Basic ÷ 30)</dt><dd id="dayRate">—</dd></div>
+          <div><dt data-formula="overtime_value">Overtime value (Hours × hour × 1.5)</dt><dd id="overtimeValue">—</dd></div>
+          <div><dt data-formula="late_deducted_hours">Late hours deducted = max(0, Late hours − <span data-grace>2</span>)</dt><dd id="lateDeducted">—</dd></div>
+          <div><dt data-formula="si_company">Company S.I. share (company cost, not deducted) = S.I. Basic wage × company %</dt><dd id="companySiMonthly">—</dd></div>
+          <div><dt data-formula="taxable_annual">Taxable income (annual) = Taxable × 12 − <span data-exemption>20,000</span> (personal exemption)</dt><dd id="taxableAnnual">—</dd></div>
+          <div><dt data-formula="taxes_annual">Taxes (annual)</dt><dd id="taxesAnnual">—</dd></div>
           <div><dt>Total cost excl. transportation = Gross + Company S.I.</dt><dd id="totalCostExcludingTransportation">—</dd></div>
         </dl>
       </div>
@@ -309,7 +309,8 @@
     </div>
   </main>
 
-  <script src="app.js?v=20261130_7"></script>
+  <script src="../payroll-formulas.js?v=1"></script>
+  <script src="app.js?v=20261201_1"></script>
   <script src="../auth.js?v=20"></script>
   <script>
     (function () {

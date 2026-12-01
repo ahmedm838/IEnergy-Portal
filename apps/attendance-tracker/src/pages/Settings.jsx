@@ -14,6 +14,7 @@ import LevelsCard from '../components/LevelsCard'
 import FinancialGrantsCard from '../components/FinancialGrantsCard'
 import CompanyDetailsCard from '../components/CompanyDetailsCard'
 import SalaryTaxCard from '../components/SalaryTaxCard'
+import PayrollFormulasCard from '../components/PayrollFormulasCard'
 import ChangeLogCard from '../components/ChangeLogCard'
 import SaveBar from '../components/SaveBar'
 import { usePendingEdits } from '../lib/usePendingEdits'
@@ -762,6 +763,7 @@ export default function Settings() {
 
       <TabPanel id="salary" tab={tab}>
       <SalaryTaxCard readOnly={readOnly} />
+      <PayrollFormulasCard readOnly={readOnly} />
       </TabPanel>
 
       <TabPanel id="documents" tab={tab}>
@@ -891,7 +893,7 @@ const TABS = [
   { id: 'attendance', label: 'Attendance Tracker', hint: 'Payroll constants, attendance types and employee statuses' },
   { id: 'locked', label: 'Locked Periods', hint: 'Closed payroll periods: lock and unlock date ranges' },
   { id: 'employees', label: 'Employees Database', hint: 'Departments and sectors, sites, bus routes and levels' },
-  { id: 'salary', label: 'Salary Calculator', hint: 'Salary taxes, S.I. wage limits and shares' },
+  { id: 'salary', label: 'Payroll', hint: 'Salary taxes, S.I. wage limits and shares, and the payroll formulas' },
   { id: 'documents', label: 'Documents', hint: 'Form Designer, company details and financial grants' },
   { id: 'access', label: 'Access', hint: 'Page access, roles and passwords' },
   { id: 'log', label: 'Change log', hint: 'Who changed what, and when' },
