@@ -82,6 +82,8 @@ export default function Settings() {
   const [siteBusy, setSiteBusy] = useState(false)
   const [newType, setNewType] = useState(blankType)
   const [typeBusy, setTypeBusy] = useState(false)
+  const [newStatus, setNewStatus] = useState(blankStatus)
+  const [statusBusy, setStatusBusy] = useState(false)
   const typeEdits = usePendingEdits()
 
   async function saveSite(event, site = null) {
@@ -288,6 +290,43 @@ export default function Settings() {
     }
   }
 
+
+  /* A new employee status. The table has no id sequence (ids were seeded
+   * by hand), so the next id is taken from the list; the name is unique in
+   * the database, so two people adding the same name cannot both succeed. */
+  async function addStatus(event) {
+    event.preventDefault()
+    if (readOnly || statusBusy) return
+    setError(null)
+    setNotice(null)
+    const name = newStatus.name.trim().replace(/\s+/g, ' ')
+    if (!name) return
+    const all = lookups.statuses ?? []
+    if (all.some((st) => st.name.toLowerCase() === name.toLowerCase())) {
+      setError(`There is already an employee status called "${name}".`)
+      return
+    }
+    setStatusBusy(true)
+    try {
+      await run(
+        supabase.from('employee_statuses').insert({
+          id: Math.max(0, ...all.map((st) => st.id ?? 0)) + 1,
+          name,
+          in_payroll: newStatus.in_payroll,
+          allows_records: newStatus.allows_records,
+          counts_as_active: newStatus.counts_as_active,
+          sort_order: Math.max(0, ...all.map((st) => st.sort_order ?? 0)) + 1,
+        }),
+      )
+      setNewStatus(blankStatus())
+      setNotice(`Added the employee status "${name}".`)
+      lookups.reload()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setStatusBusy(false)
+    }
+  }
 
   async function toggleSiteAvailable(site) {
     if (readOnly || siteBusy) return
@@ -646,51 +685,6 @@ export default function Settings() {
         )}
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Employee statuses"
-          subtitle="Payable statuses appear in the monthly report, recordable ones can have attendance saved, and active ones mean the employee is still with the company."
-        />
-        <table className="w-full">
-          <tbody className="divide-y divide-line">
-            {lookups.statuses?.map((s) => (
-              <tr key={s.id}>
-                <Td className="font-medium text-ink">{s.name}</Td>
-                <Td className="text-right">
-                  <Checkbox
-                    label={s.in_payroll ? 'In payroll' : 'Excluded'}
-                    checked={s.in_payroll}
-                    disabled={readOnly}
-                    onChange={() => togglePayroll(s)}
-                  />
-                </Td>
-                <Td className="text-right">
-                  <Checkbox
-                    label="Can be recorded"
-                    checked={s.allows_records}
-                    disabled={readOnly}
-                    onChange={() => toggleRecordable(s)}
-                  />
-                </Td>
-                <Td className="text-right">
-                  <Checkbox
-                    label="Counts as active"
-                    checked={s.counts_as_active}
-                    disabled={readOnly}
-                    onChange={() => toggleActiveStatus(s)}
-                  />
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="px-5 pb-5 pt-1 text-xs text-ink-4">
-          An employee can only have attendance or adjustments saved when they are active
-          <em> and</em> hold a status ticked here. Note that leave days are themselves attendance
-          records, so if you move people to a status such as “On Leave” while they are away, that
-          status needs ticking or their leave cannot be entered.
-        </p>
-      </Card>
       </TabPanel>
 
       <TabPanel id="locked" tab={tab}>
@@ -759,6 +753,82 @@ export default function Settings() {
 
       <LevelsCard lookups={lookups} readOnly={readOnly} />
       </div>
+
+      <Card>
+        <CardHeader
+          title="Employee statuses"
+          subtitle="Payable statuses appear in the monthly report, recordable ones can have attendance saved, and active ones mean the employee is still with the company."
+        />
+        <table className="w-full">
+          <tbody className="divide-y divide-line">
+            {lookups.statuses?.map((s) => (
+              <tr key={s.id}>
+                <Td className="font-medium text-ink">{s.name}</Td>
+                <Td className="text-right">
+                  <Checkbox
+                    label={s.in_payroll ? 'In payroll' : 'Excluded'}
+                    checked={s.in_payroll}
+                    disabled={readOnly}
+                    onChange={() => togglePayroll(s)}
+                  />
+                </Td>
+                <Td className="text-right">
+                  <Checkbox
+                    label="Can be recorded"
+                    checked={s.allows_records}
+                    disabled={readOnly}
+                    onChange={() => toggleRecordable(s)}
+                  />
+                </Td>
+                <Td className="text-right">
+                  <Checkbox
+                    label="Counts as active"
+                    checked={s.counts_as_active}
+                    disabled={readOnly}
+                    onChange={() => toggleActiveStatus(s)}
+                  />
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!readOnly && (
+          <form className="flex flex-wrap items-end gap-x-5 gap-y-3 border-t border-line p-5" onSubmit={addStatus}>
+            <Field label="New status name" className="min-w-0 flex-1">
+              <Input
+                value={newStatus.name}
+                disabled={statusBusy}
+                placeholder="e.g. Probation"
+                onChange={(e) => setNewStatus((st) => ({ ...st, name: e.target.value }))}
+              />
+            </Field>
+            <Checkbox
+              label="In payroll"
+              checked={newStatus.in_payroll}
+              onChange={() => setNewStatus((st) => ({ ...st, in_payroll: !st.in_payroll }))}
+            />
+            <Checkbox
+              label="Can be recorded"
+              checked={newStatus.allows_records}
+              onChange={() => setNewStatus((st) => ({ ...st, allows_records: !st.allows_records }))}
+            />
+            <Checkbox
+              label="Counts as active"
+              checked={newStatus.counts_as_active}
+              onChange={() => setNewStatus((st) => ({ ...st, counts_as_active: !st.counts_as_active }))}
+            />
+            <Button type="submit" size="sm" disabled={statusBusy || !newStatus.name.trim()}>
+              {statusBusy ? 'Adding…' : 'New status'}
+            </Button>
+          </form>
+        )}
+        <p className="px-5 pb-5 pt-1 text-xs text-ink-4">
+          An employee can only have attendance or adjustments saved when they are active
+          <em> and</em> hold a status ticked here. Note that leave days are themselves attendance
+          records, so if you move people to a status such as “On Leave” while they are away, that
+          status needs ticking or their leave cannot be entered.
+        </p>
+      </Card>
       </TabPanel>
 
       <TabPanel id="salary" tab={tab}>
@@ -886,13 +956,15 @@ function TypeEditRow({ value, onChange, onCancel, onSave }) {
   )
 }
 
+const blankStatus = () => ({ name: '', in_payroll: true, allows_records: false, counts_as_active: false })
+
 /* Settings in tabs, one for each part of the portal the settings shape.
    Every tab stays mounted and only the open one shows, so an edit not
    yet saved survives a look at another tab. */
 const TABS = [
-  { id: 'attendance', label: 'Attendance Tracker', hint: 'Payroll constants, attendance types and employee statuses' },
+  { id: 'attendance', label: 'Attendance', hint: 'Payroll constants and attendance types' },
   { id: 'locked', label: 'Locked Periods', hint: 'Closed payroll periods: lock and unlock date ranges' },
-  { id: 'employees', label: 'Employees Database', hint: 'Departments and sectors, sites, bus routes and levels' },
+  { id: 'employees', label: 'Employees Database', hint: 'Departments and sectors, sites, bus routes, levels and employee statuses' },
   { id: 'salary', label: 'Payroll', hint: 'Salary taxes, S.I. wage limits and shares, and the payroll formulas' },
   { id: 'documents', label: 'Documents', hint: 'Form Designer, company details and financial grants' },
   { id: 'access', label: 'Access', hint: 'Page access, roles and passwords' },
