@@ -176,7 +176,7 @@ export default function Layout() {
       </main>
 
       <footer className="no-print border-t border-line px-4 py-4 text-center text-xs text-ink-4">
-        IEnergy Attendance Tracker
+        © 2027 IEnergy Meters Manufacturing. Internal use only.
       </footer>
     </div>
   )

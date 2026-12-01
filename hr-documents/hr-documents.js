@@ -4474,7 +4474,6 @@ export function startDocumentsPage({ documents, allowedRoles, page, anyEmployee 
 /* page: the page's name in Settings > Page access, which decides who may
    open it; allowedRoles stands in while that cannot be read. */
 function start(allowedRoles = ['admin'], page = 'hr-documents') {
-  $('year').textContent = String(new Date().getFullYear())
   const out = $('logoutBtn')
   out.addEventListener('click', () => {
     out.disabled = true

@@ -322,9 +322,7 @@ Managing Director
         </div>
       </div>
 
-      <footer class="footer" style="margin-top:14px;">
-        <small>© <span id="year"></span> iEnergy. Internal use.</small>
-      </footer>
+      <footer class="portal-footer in-flow"><hr><small class="portal-footer-text">&copy; 2027 IEnergy Meters Manufacturing. Internal use only.</small></footer>
     </section>
   </main>
 
@@ -334,7 +332,6 @@ Managing Director
       'use strict';
       document.addEventListener('DOMContentLoaded', () => {
         IEnergyAuth.ensureAuth({ allowedRoles: ['admin', 'user'], page: 'company-policy', homeHref: '../index.html' });
-        document.getElementById('year').textContent = String(new Date().getFullYear());
 
         const pre = document.getElementById('policyText');
         const original = pre.textContent;
@@ -378,5 +375,6 @@ Managing Director
       });
     })();
   </script>
+  <script src="../../site-footer.js?v=1" defer></script>
 </body>
 </html>

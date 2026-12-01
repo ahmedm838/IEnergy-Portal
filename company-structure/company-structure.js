@@ -182,7 +182,6 @@ async function onAuthed() {
   $('search').addEventListener('input', draw)
 }
 
-$('year').textContent = String(new Date().getFullYear())
 const out = $('logoutBtn')
 out.addEventListener('click', () => {
   out.disabled = true
