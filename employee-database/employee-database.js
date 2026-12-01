@@ -1105,35 +1105,85 @@ async function start() {
 /* Search                                                              */
 /* ------------------------------------------------------------------ */
 
+/* Search runs over the employees this user can see, matched in the page:
+ * by code (all or part of it), English name or Arabic name. Every word typed
+ * must appear in the name, in any order, so "Ahmed Mohamed" finds
+ * "Ahmed Moustafa Mohamed". Arabic letters are compared without their
+ * spelling variants (أ إ آ ا, ى ي, ة ه, ؤ و, ئ ي) or diacritics, so أحمد finds
+ * احمد and مصطفى finds مصطفي. The list is read once per search (when the box
+ * is first typed into) and dropped when the box is emptied or a record saved. */
+let searchPool = null
+let searchPoolLoad = null
+
+const normDigits = (t) => String(t).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+const normSearch = (t) =>
+  normDigits(t)
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+function loadSearchPool() {
+  if (searchPool) return Promise.resolve(searchPool)
+  if (!searchPoolLoad) {
+    searchPoolLoad = supabase
+      .from('employee_profiles')
+      .select('id, code, name, arabic_name, title, is_active, file_complete')
+      .order('code')
+      .then(({ data, error }) => {
+        searchPoolLoad = null
+        if (error) throw error
+        searchPool = (data ?? []).map((row) => ({
+          row,
+          code: String(row.code ?? ''),
+          text: ' ' + normSearch(`${row.name ?? ''} ${row.arabic_name ?? ''}`) + ' ',
+        }))
+        return searchPool
+      })
+  }
+  return searchPoolLoad
+}
+
+function resetSearchPool() {
+  searchPool = null
+}
+
 async function runSearch(term) {
-  // Arabic-Indic digits typed for a code count as the same digits.
-  const safe = filterValue(String(term).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))))
-  if (!safe) {
+  const shown = filterValue(normDigits(term))
+  const words = normSearch(term).split(' ').filter(Boolean)
+  if (!words.length) {
     $('matches').hidden = true
     $('searchHint').textContent = 'Type to search.'
     return
   }
   const seq = ++searchSeq
-  $('searchHint').textContent = 'Searching…'
+  if (!searchPool) $('searchHint').textContent = 'Searching…'
 
-  const pattern = `"*${safe}*"`
-  const parts = [`name.ilike.${pattern}`, `arabic_name.ilike.${pattern}`]
-  if (/^\d+$/.test(safe)) parts.push(`code.eq.${safe}`)
-
-  const { data, error } = await supabase
-    .from('employee_profiles')
-    .select('id, code, name, arabic_name, title, is_active, file_complete')
-    .or(parts.join(','))
-    .order('code')
-    .limit(25)
-
-  if (seq !== searchSeq) return
-  if (error) {
+  let pool
+  try {
+    pool = await loadSearchPool()
+  } catch (error) {
+    if (seq !== searchSeq) return
     $('searchHint').textContent = `Could not search: ${error.message}`
     $('matches').hidden = true
     return
   }
-  renderMatches(data ?? [], safe)
+  if (seq !== searchSeq) return
+
+  // A word of digits matches the code (any part of it) or a digit in the name.
+  const hits = pool.filter((e) =>
+    words.every((w) => (/^\d+$/.test(w) && e.code.includes(w)) || e.text.includes(w)),
+  )
+  // Exact code first, then codes starting with what was typed, then the rest.
+  const code = words.length === 1 && /^\d+$/.test(words[0]) ? words[0] : null
+  const rank = (e) => (code == null ? 2 : e.code === code ? 0 : e.code.startsWith(code) ? 1 : 2)
+  hits.sort((a, b) => rank(a) - rank(b))
+  renderMatches(hits.slice(0, 25).map((e) => e.row), shown)
 }
 
 function renderMatches(rows, term) {
@@ -1167,6 +1217,7 @@ $('searchInput').addEventListener('input', (e) => {
   clearTimeout(searchTimer)
   if (!term.trim()) {
     searchSeq++
+    resetSearchPool()
     $('matches').hidden = true
     $('searchHint').textContent = 'Type to search.'
     return
@@ -2845,6 +2896,7 @@ $('saveBtn').addEventListener('click', async () => {
       if (error) throw error
       saved = data
     }
+    resetSearchPool()
     const notice = $('formNotice')
     notice.textContent = current?.id ? 'Saved.' : 'Employee created.'
     notice.hidden = false

@@ -523,8 +523,13 @@ const TAX_CODES = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI03
   'TC560','TC565','NAD610','CLD825','NAD615','NAD620','NAD625','NAD630','NAD635','NAD640','NAD645','NAD650','NAD655',
   'NAD660','CLD805','CLD810','CLD815','CLD820','NAD665'];
 const TAX_BRANCH = 'اى انيرجي لصناعه العدادات';
-/* the form takes the mobile without the leading 0 (or +20) */
-const taxPhone = v => String(v || '').replace(/\D/g, '').replace(/^(?:0020|20(?=1\d{9}$))/, '').replace(/^0+/, '');
+/* the mobile is written as the local 11-digit number with its leading 0
+   (01xxxxxxxxx): a +20 / 0020 country code is dropped, and a number stored
+   without its 0 (1xxxxxxxxx) gets it back */
+const taxPhone = v => {
+  const d = String(v || '').replace(/\D/g, '').replace(/^(?:0020|20(?=1\d{9}$))/, '').replace(/^0+/, '');
+  return d ? '0' + d : '';
+};
 const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
 const taxNumber = v => { const s = String(v ?? '').replace(/\D/g, ''); return s ? Number(s) : ''; };
 const orBlank = v => Math.abs(v) < 0.005 ? '' : round2(v);
