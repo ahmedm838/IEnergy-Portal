@@ -991,8 +991,10 @@ function payslipHtml() {
   const per = payslip.period;
   const money = (x) => (Math.abs(x) < 0.005 ? 0 : x)
     .toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const line = (label, value, note) =>
-    `<tr><td>${escHtml(label)}${note ? `<span class="note">${escHtml(note)}</span>` : ""}</td><td class="num">${money(value)}</td></tr>`;
+  // No detail lines under the items: every row is one line high, so the
+  // two columns line up row for row and Paid salary sits level with Gross.
+  const line = (label, value) =>
+    `<tr><td>${escHtml(label)}</td><td class="num">${money(value)}</td></tr>`;
   const total = (label, value) =>
     `<tr class="total"><td>${escHtml(label)}</td><td class="num">${money(value)}</td></tr>`;
 
@@ -1001,21 +1003,21 @@ function payslipHtml() {
     line("Allowances", p.allowances),
     line("Incentive", p.incentive),
     line("Bonus", p.bonus),
-    line("Overtime", r.overtimeValue, p.overtimeHours ? `${fmtNumber(p.overtimeHours)} h` : ""),
-    line("Total variables", r.totalAdjustments,
-      (p.adjustmentDays || p.adjustmentHours) ? `${fmtNumber(p.adjustmentDays)} d, ${fmtNumber(p.adjustmentHours)} h` : ""),
-    line("Payroll deductions", -r.payrollDeductions, p.deductionDays ? `${fmtNumber(p.deductionDays)} d` : ""),
+    line("Overtime", r.overtimeValue),
+    line("Total variables", r.totalAdjustments),
+    line("Payroll deductions", -r.payrollDeductions),
     total("Gross salary", r.gross),
   ].join("");
 
   const deductions = [
-    line("Employee S.I. share", r.siEmployee, `${fmtNumber(DEFAULT_EMPLOYEE_SI_RATE_PCT)}% of ${fmtNumber(p.insurableBase)}`),
+    line("Employee S.I. share", r.siEmployee),
     line("Taxes", r.taxes),
     line("Other funds (martyrs' fund)", r.funds),
     total("Net salary", r.net),
-    line("Penalties and latency", r.penaltiesLatency, r.penaltiesLatencyDays ? `${fmtNumber(r.penaltiesLatencyDays)} d` : ""),
-    line("Salary advance", p.advanceLoan),
+    line("Penalties and latency", r.penaltiesLatency),
     line("Other deductions", r.otherDeductions),
+    line("Salary advance", p.advanceLoan),
+    total("Paid salary", r.paid),
   ].join("");
 
   const info = [
@@ -1051,14 +1053,11 @@ function payslipHtml() {
   table { width: 100%; border-collapse: collapse; }
   td { padding: 5px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td .note { display: block; color: #666; font-size: 10.5px; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
-  /* One row under the tables, same top position as before: signatures on the
-     left, a compact paid-salary box on the right. */
-  .bottom { margin-top: 16px; display: flex; align-items: flex-start; gap: 28px; }
-  .sign { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  /* Signatures under the tables. */
+  .bottom { margin-top: 16px; }
+  .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .sign div { margin-top: 37px; border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
-  .paid { flex: 0 0 auto; margin-left: auto; display: flex; gap: 18px; align-items: center; padding: 7px 12px; border: 2px solid #111; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
   footer { margin-top: 18px; color: #777; font-size: 10px; text-align: right; }
 </style></head><body>
 <header>
@@ -1072,7 +1071,6 @@ function payslipHtml() {
 </section>
 <div class="bottom">
   <div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
-  <div class="paid"><span>Paid salary</span><span>${money(r.paid)} EGP</span></div>
 </div>
 <footer>Printed ${escHtml(printed)}</footer>
 </body></html>`;
