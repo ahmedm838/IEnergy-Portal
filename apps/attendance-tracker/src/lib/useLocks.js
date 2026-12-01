@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, run } from './supabase'
+import { cachedQuery, peekCached, settle } from './queryCache'
 
 /**
  * Locked periods: date ranges a super admin has closed to edits.
@@ -13,17 +14,19 @@ import { supabase, run } from './supabase'
  * handful of rows a year and the Settings page wants the history.
  */
 export function useLocks() {
-  const [all, setAll] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [all, setAll] = useState(() => peekCached('locks') ?? [])
+  const [loading, setLoading] = useState(() => peekCached('locks') === undefined)
   const [error, setError] = useState(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  /* Shared for a few minutes between the pages that grey themselves out
+     (queryCache.js); locking or unlocking is a write, which empties it. */
+  const load = useCallback(async ({ force = false } = {}) => {
+    if (force || peekCached('locks') === undefined) setLoading(true)
     try {
       // Two foreign keys point at employees, so each embed names its
       // constraint; without that PostgREST cannot tell them apart.
       setAll(
-        await run(
+        await cachedQuery('locks', async () => settle('locks', await run(
           supabase
             .from('locked_periods')
             .select(
@@ -32,7 +35,7 @@ export function useLocks() {
                unlocker:employees!locked_periods_unlocked_by_fkey ( name )`,
             )
             .order('from_date', { ascending: false }),
-        ),
+        )), { force }),
       )
       setError(null)
     } catch (err) {
@@ -45,6 +48,8 @@ export function useLocks() {
   useEffect(() => {
     load()
   }, [load])
+
+  const reload = useCallback(() => load({ force: true }), [load])
 
   const active = useMemo(() => all.filter((l) => !l.unlocked_at), [all])
 
@@ -63,7 +68,7 @@ export function useLocks() {
     [isLocked],
   )
 
-  return { all, active, isLocked, lockFor, countLocked, loading, error, reload: load }
+  return { all, active, isLocked, lockFor, countLocked, loading, error, reload }
 }
 
 /** "21 Mar 2026 to 20 Apr 2026", matching the wording of the database error. */

@@ -155,16 +155,25 @@ $id = strtolower((string)($_GET['id'] ?? ''));
 if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id)) {
     fail(400, 'Missing or invalid employee id.');
 }
-[$status, $rows] = supabase('GET', '/rest/v1/employee_profiles?select=id,gender&id=eq.' . $id, $jwt);
-if ($status !== 200) fail(502, 'Could not check the employee with the database.');
-if (!is_array($rows) || count($rows) !== 1) fail(404, 'No such employee.');
-$female = ($rows[0]['gender'] ?? null) === 'Female';
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+/* The employee's record is read only when something is written. Viewing
+   a file or listing which boxes have one needs nothing from it -- the
+   folder is named by the id checked above, and is_admin has already
+   said who may look -- and every view used to cost this second request
+   against the Supabase quota for no answer it used. */
+$female = false;
+if ($method !== 'GET') {
+    [$status, $rows] = supabase('GET', '/rest/v1/employee_profiles?select=id,gender&id=eq.' . $id, $jwt);
+    if ($status !== 200) fail(502, 'Could not check the employee with the database.');
+    if (!is_array($rows) || count($rows) !== 1) fail(404, 'No such employee.');
+    $female = ($rows[0]['gender'] ?? null) === 'Female';
+}
 
 $root = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
 if ($root === '') fail(500, 'Server misconfigured: no document root.');
 $base = dirname($root) . '/' . FOLDER_NAME;
 $dir = $base . '/' . $id;
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 /* ---- Status: which boxes have a file ------------------------------- */
 

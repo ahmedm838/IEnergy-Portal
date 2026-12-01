@@ -11,7 +11,20 @@ import { supabase } from './supabase'
    reachable, a page it does not list) the caller's own rule stands. */
 
 export const PAGE_ACCESS_KEY = 'ienergy_page_access_v1'
-const FRESH_MS = 2 * 60 * 1000
+// Ten minutes, shared by every tab: the same as the portal's auth.js,
+// which reads and writes the same copies.
+const FRESH_MS = 10 * 60 * 1000
+const SHARED_KEY = PAGE_ACCESS_KEY + ':shared'
+
+function storedUserId() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key && /^sb-.*-auth-token$/.test(key)) return JSON.parse(localStorage.getItem(key))?.user?.id ?? null
+    }
+  } catch (_) { /* unreadable */ }
+  return null
+}
 
 /* The pages a super admin can open or close per role, in the order the
    Settings card lists them, each with who may open it until it is set
@@ -69,7 +82,13 @@ export const FIXED_PAGES = [
 
 export function cachedPageAccess() {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(PAGE_ACCESS_KEY))
+    let raw = JSON.parse(sessionStorage.getItem(PAGE_ACCESS_KEY))
+    if (!raw) {
+      // Another tab's copy, while the same account is signed in.
+      const shared = JSON.parse(localStorage.getItem(SHARED_KEY))
+      const uid = storedUserId()
+      if (shared && uid && shared.uid === uid) raw = shared.value
+    }
     return raw && raw.map && raw.at ? raw : null
   } catch (_) {
     return null
@@ -78,14 +97,18 @@ export function cachedPageAccess() {
 
 export function forgetPageAccess() {
   try { sessionStorage.removeItem(PAGE_ACCESS_KEY) } catch (_) {}
+  try { localStorage.removeItem(SHARED_KEY) } catch (_) {}
 }
 
 export async function readPageAccess({ force = false } = {}) {
   const cached = cachedPageAccess()
   if (!force && cached?.order && Date.now() - cached.at < FRESH_MS) return cached
-  const [access, ordered] = await Promise.all([
+  // Roles too, so the copy shared with the portal has the same shape as
+  // the one auth.js writes.
+  const [access, ordered, roleRows] = await Promise.all([
     supabase.from('page_access').select('page, role, allowed'),
     supabase.from('page_order').select('page, position, name'),
+    supabase.from('roles').select('key, name'),
   ])
   if (access.error) {
     if (force) throw access.error
@@ -104,8 +127,14 @@ export async function readPageAccess({ force = false } = {}) {
     order[row.page] = row.position
     if (row.name && String(row.name).trim()) names[row.page] = String(row.name).trim()
   }
-  const out = { map, order, names, at: Date.now() }
-  try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(out)) } catch (_) {}
+  const roleNames = {}
+  for (const row of (roleRows.error ? [] : roleRows.data) || []) roleNames[row.key] = row.name
+  const out = { map, order, names, roleNames, at: Date.now() }
+  try {
+    sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(out))
+    const uid = storedUserId()
+    if (uid) localStorage.setItem(SHARED_KEY, JSON.stringify({ uid, value: out }))
+  } catch (_) {}
   return out
 }
 

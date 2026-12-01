@@ -789,45 +789,57 @@ $('totalDialog').addEventListener('close', () => {
   $('totalPrintArea').replaceChildren()
 })
 
+/* The ten tiles, from one request.
+
+   Each tile used to be its own HEAD request with count=exact -- ten
+   requests (and ten CORS preflights) every time the page opened and
+   after every save, which made this page the largest single source of
+   requests on the project. Now the few columns the tiles test are read
+   once, for every employee, and counted here with the very same rules
+   the lists use when a tile is opened (totalLists), so a tile and the
+   list behind it cannot disagree. */
+const TOTALS_SELECT = 'id, is_active, si_date, contract_expiry, id_expiry_date, military_service, military_service_expiry, file_complete, status_id'
+
+function statusIdOf(name) {
+  const status = (lookups.statuses ?? []).find(([, label]) => label === name)
+  return status ? status[0] : undefined
+}
+
 async function loadTotals() {
-  const count = async (apply) => {
-    try {
-      const { count: n, error } = await apply(
-        supabase.from('employee_profiles').select('id', { count: 'exact', head: true }),
-      )
-      return error ? null : n
-    } catch {
-      return null
+  let rows = null
+  try {
+    rows = []
+    const pageSize = 1000
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from('employee_profiles')
+        .select(TOTALS_SELECT).order('id').range(offset, offset + pageSize - 1)
+      if (error) throw error
+      rows.push(...(data ?? []))
+      if (!data || data.length < pageSize) break
     }
+  } catch {
+    rows = null
   }
-  const [listed, onBoard, uninsured, contracts, incomplete, absent, suspended, onLeave, idExpiry, militaryExpiry] = await Promise.all([
-    count((q) => q),
-    count((q) => q.eq('is_active', true)),
-    // On board with no insurance date on file. "On board" is the same
-    // test as the tile beside it, the Active flag, so the two numbers are
-    // always read against each other rather than against two different
-    // populations.
-    count(totalLists.uninsured.apply),
-    // Expired, or expiring within four months. Scoped to active
-    // employees: nobody chases a renewal for somebody who has left.
-    count(totalLists.contracts.apply),
-    count(totalLists.incomplete.apply),
-    count(totalLists.absent.apply),
-    count(totalLists.suspended.apply),
-    count(totalLists.onLeave.apply),
-    count(totalLists.idExpiry.apply),
-    count(totalLists.militaryExpiry.apply),
-  ])
-  $('totalListed').textContent = listed ?? '—'
-  $('totalOnBoard').textContent = onBoard ?? '—'
-  $('totalUninsured').textContent = uninsured ?? '—'
-  $('totalContracts').textContent = contracts ?? '—'
-  $('totalIncomplete').textContent = incomplete ?? '—'
-  $('totalAbsent').textContent = absent ?? '—'
-  $('totalSuspended').textContent = suspended ?? '—'
-  $('totalOnLeave').textContent = onLeave ?? '—'
-  $('totalIdExpiry').textContent = idExpiry ?? '—'
-  $('totalMilitaryExpiry').textContent = militaryExpiry ?? '—'
+  const count = (test) => (rows ? rows.filter(test).length : null)
+  const byStatus = (name) => {
+    const id = statusIdOf(name)
+    // An unknown status is an unknown count, as before -- not zero.
+    return id === undefined ? null : count((e) => String(e.status_id) === String(id))
+  }
+  const contractsBy = monthsAhead(4)
+  const threeMonths = monthsAhead(3)
+  const set = (id, value) => { $(id).textContent = value ?? '—' }
+  set('totalListed', count(() => true))
+  set('totalOnBoard', count((e) => e.is_active === true))
+  set('totalUninsured', count((e) => e.is_active === true && e.si_date == null))
+  set('totalContracts', count((e) => e.is_active === true && e.contract_expiry != null && e.contract_expiry <= contractsBy))
+  set('totalIncomplete', count((e) => e.file_complete === false))
+  set('totalAbsent', byStatus('Absent'))
+  set('totalSuspended', byStatus('Suspended'))
+  set('totalOnLeave', byStatus('On Leave'))
+  set('totalIdExpiry', count((e) => e.is_active === true && e.id_expiry_date != null && e.id_expiry_date <= threeMonths))
+  set('totalMilitaryExpiry', count((e) => e.is_active === true && MILITARY_WITH_EXPIRY.includes(e.military_service)
+    && e.military_service_expiry != null && e.military_service_expiry <= threeMonths))
 }
 
 /**
@@ -888,9 +900,33 @@ function storedSessionLooksValid() {
   }
 }
 
+/* This tab's copy, else the one auth.js shares between tabs -- believed
+   only while the stored token is the same account's (see auth.js). */
+function readShared(key) {
+  try {
+    const own = sessionStorage.getItem(key)
+    if (own) return JSON.parse(own)
+    const shared = JSON.parse(localStorage.getItem(key + ':shared'))
+    const uid = JSON.parse(localStorage.getItem(SESSION_KEY))?.user?.id
+    if (!shared || !uid || shared.uid !== uid) return null
+    sessionStorage.setItem(key, JSON.stringify(shared.value))
+    return shared.value
+  } catch (_) {
+    return null
+  }
+}
+
+function writeShared(key, value) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value))
+    const uid = JSON.parse(localStorage.getItem(SESSION_KEY))?.user?.id
+    if (uid) localStorage.setItem(key + ':shared', JSON.stringify({ uid, value }))
+  } catch (_) { /* private mode */ }
+}
+
 function cachedProfile() {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(PORTAL_PROFILE_KEY))
+    const raw = readShared(PORTAL_PROFILE_KEY)
     // trackerRole is the one that says admin from super admin. The
     // portal collapses both into "admin" for its own purposes, which is
     // not the question this page asks.
@@ -911,10 +947,11 @@ const mayEdit = (role) => role === 'admin' || role === 'super_admin'
    administrator's (mayEdit). */
 const PAGE = 'employee-database'
 const PAGE_ACCESS_KEY = 'ienergy_page_access_v1'
-const PAGE_ACCESS_FRESH_MS = 2 * 60 * 1000
+// The same ten minutes as auth.js, whose shared copy this reads.
+const PAGE_ACCESS_FRESH_MS = 10 * 60 * 1000
 function cachedPageAccess() {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(PAGE_ACCESS_KEY))
+    const raw = readShared(PAGE_ACCESS_KEY)
     return raw && raw.map && raw.at ? raw : null
   } catch (_) {
     return null
@@ -936,7 +973,7 @@ async function readPageAccess() {
     if (row.name && String(row.name).trim()) names[row.page] = String(row.name).trim()
   }
   const out = { map, order, names, roleNames: cached?.roleNames, at: Date.now() }
-  try { sessionStorage.setItem(PAGE_ACCESS_KEY, JSON.stringify(out)) } catch (_) {}
+  writeShared(PAGE_ACCESS_KEY, out)
   return out
 }
 /* role is the base role; key is the role as Page access names it (a role
