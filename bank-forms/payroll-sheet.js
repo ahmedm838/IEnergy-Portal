@@ -448,7 +448,8 @@ const colTotal = (rows, i) => rows.reduce((s, r) => s + (PAYROLL_COLS[i][2](r) |
 function renderPayroll(){
   const t = $('tblPayroll'); t.replaceChildren();
   const thead = el('thead'), hr = el('tr');
-  PAYROLL_COLS.forEach(c => { const th = el('th'); th.append(el('span', 'ar', c[0]), el('span', 'en', c[1])); hr.appendChild(th); });
+  // English header only (the Arabic titles stay in PAYROLL_COLS, unused)
+  PAYROLL_COLS.forEach(c => { const th = el('th'); th.append(el('span', 'en', c[1])); hr.appendChild(th); });
   thead.appendChild(hr); t.appendChild(thead);
   const rows = payrollRows(), tb = el('tbody');
   for (const r of rows){
@@ -576,30 +577,30 @@ function totalCell(ws, r, c, firstDataRow, fn, cached, sourceCol = c){
 
 function exportPayroll(){
   const rows = payrollRows();
-  const aoa = [PAYROLL_COLS.map(c => c[0]), PAYROLL_COLS.map(c => c[1])];
+  const aoa = [PAYROLL_COLS.map(c => c[1])];   // English header only
   for (const r of rows) aoa.push(PAYROLL_COLS.map(([, , get, kind]) => NUMERIC(kind) ? round2(get(r) || 0) : (get(r) ?? '')));
   const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'عدد الموظفين' : i === 2 ? rows.length : SUMMED.has(i) ? round2(colTotal(rows, i)) : '');
   aoa.push(foot);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const totalRow = aoa.length - 1;   // data starts on Excel row 3
+  const totalRow = aoa.length - 1;   // data starts on Excel row 2
   PAYROLL_COLS.forEach((c, i) => {
-    if (i === 2) totalCell(ws, totalRow, i, 3, 'COUNTA', rows.length, 0);
-    else if (SUMMED.has(i)) totalCell(ws, totalRow, i, 3, 'SUM', foot[i]);
+    if (i === 2) totalCell(ws, totalRow, i, 2, 'COUNTA', rows.length, 0);
+    else if (SUMMED.has(i)) totalCell(ws, totalRow, i, 2, 'SUM', foot[i]);
   });
-  for (let row = 2; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
+  for (let row = 1; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
     if (cell && cell.t === 'n' && NUMERIC(c[3]) && !(row === totalRow && i === 2)) cell.z = c[3] === 'num' ? '#,##0.00' : 'General';
   });
   const centred = ['Code', 'ID No.', 'Mobile No.', 'S.I. No.', 'S.I. Date'];
-  styleExport(ws, aoa.length, PAYROLL_COLS.length, 2, PAYROLL_COLS.map((c, i) => centred.includes(c[1]) ? i : -1).filter(i => i >= 0));
+  styleExport(ws, aoa.length, PAYROLL_COLS.length, 1, PAYROLL_COLS.map((c, i) => centred.includes(c[1]) ? i : -1).filter(i => i >= 0));
   // right to left: text reads from the right edge of its cell
-  for (let row = 2; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
+  for (let row = 1; row < aoa.length; row++) PAYROLL_COLS.forEach((c, i) => {
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
     if (cell && cell.s && cell.s.alignment.horizontal === 'left') cell.s.alignment.horizontal = 'right';
   });
   const wide = { 'Arabic Name': 30, 'Employee Name': 28, 'Title': 24, 'S.I. Title': 24, 'ID No.': 17, 'Mobile No.': 15, 'Bank Acc. No.': 20 };
   ws['!cols'] = PAYROLL_COLS.map(c => ({ wch: wide[c[1]] || (c[1].length > 20 ? 22 : 14) }));
-  fitHeaderRows(ws, aoa, 2);
+  fitHeaderRows(ws, aoa, 1);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
   wb.Workbook = { Views: [{ RTL: true }] };   // Arabic, right to left
