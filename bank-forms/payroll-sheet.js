@@ -659,20 +659,16 @@ function exportTaxes(){
 /* The salary list form, to fill in and upload: Code, English Name, ID No.,
    S.I. No., Bank Acc. No., Basic Salary, then Medical Insurance and Union
    Membership (left blank when nothing is taken). Every active employee in
-   payroll for the period is listed by code and English name; ID No., S.I.
-   No., account and figures are typed in -- the upload checks them against
-   the portal -- and whatever was uploaded already is carried over, so only
-   the changes need typing. */
+   payroll for the period is listed by code and English name only; ID No.,
+   S.I. No., account and figures are always left blank to type in, whatever
+   was uploaded before, and the upload checks them against the portal. */
 function exportTemplate(){
   const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
   const TEXT = [2, 3, 4], MONEY = [5, 6, 7];
-  const before = new Map((state.salaries || []).map(u => [u.code, u]));
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
-    const u = before.get(e.code);
-    aoa.push([Number(e.code), e.nameEn, (u && u.nationalId) || '', (u && u.siNo) || '', (u && u.bank) || '',
-      u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
+    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '', '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
