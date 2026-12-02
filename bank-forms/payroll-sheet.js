@@ -496,6 +496,30 @@ function styleExport(ws, rowCount, columnCount, headerRows, centered){
   ws['!rows'] = Array.from({ length: rowCount }, () => ({ hpt: 18 }));
 }
 
+/* Header rows tall enough for their wrapped text: each header cell is
+   word-wrapped to its column width, and the row takes the tallest. */
+function fitHeaderRows(ws, aoa, headerRows){
+  const cols = ws['!cols'] || [];
+  for (let r = 0; r < headerRows; r++){
+    let lines = 1;
+    aoa[r].forEach((text, c) => {
+      const width = Math.max(4, ((cols[c] && cols[c].wch) || 10) - 1);
+      let count = 0;
+      String(text ?? '').split('\n').forEach(part => {
+        let line = 0; count++;
+        part.split(/\s+/).filter(Boolean).forEach(word => {
+          const w = Math.ceil(word.length * 1.15);   // bold is a little wider
+          if (line && line + 1 + w > width){ count++; line = 0; }
+          if (w > width){ count += Math.ceil(w / width) - 1; line = w % width; }
+          else line += (line ? 1 : 0) + w;
+        });
+      });
+      lines = Math.max(lines, count);
+    });
+    ws['!rows'][r] = { hpt: Math.max(18, lines * 15 + 5) };
+  }
+}
+
 /* Totals as live formulas that end at the row just above the total, so rows
    added or removed anywhere stay counted. The computed value is cached. */
 function totalCell(ws, r, c, firstDataRow, fn, cached, sourceCol = c){
@@ -528,6 +552,7 @@ function exportPayroll(){
   });
   const wide = { 'Arabic Name': 30, 'Employee Name': 28, 'Title': 24, 'S.I. Title': 24, 'ID No.': 17, 'Mobile No.': 15, 'Bank Acc. No.': 20 };
   ws['!cols'] = PAYROLL_COLS.map(c => ({ wch: wide[c[1]] || (c[1].length > 20 ? 22 : 14) }));
+  fitHeaderRows(ws, aoa, 2);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
   wb.Workbook = { Views: [{ RTL: true }] };   // Arabic, right to left
@@ -547,6 +572,7 @@ function exportTransfer(){
   for (let row = 1; row < aoa.length; row++){ const cell = ws['D' + (row + 1)]; if (cell && cell.t === 'n') cell.z = '#,##0'; }
   styleExport(ws, aoa.length, 4, 1, [0, 1, 2]);
   ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 14 }];
+  fitHeaderRows(ws, aoa, 1);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Transfer');
   XLSX.writeFile(wb, `Transfer Sheet - ${monthLabel()}.xlsx`);
@@ -843,12 +869,25 @@ function hookDrop(dropId, inputId, handler){
   drop.addEventListener('drop', e => take(e.dataTransfer.files[0]));
 }
 
+/* Everything that came from, or was decided about, the last salary list:
+   the list itself, mismatch choices, details looked up for people outside
+   the period, the built rows and the debit order's figures. The portal
+   period stays loaded. */
+function clearUpload(){
+  state.salaries = null; state.upload = null; state.choices = {};
+  state.extras = {}; state.rows = []; state.mismatches = [];
+  state.debit = {};
+  if (!$('debitSection').hidden) renderDebit();
+}
+
 async function boot(){
   await setupGate();
   fillPeriods();
   hookDrop('dropSalaries', 'fileSalaries', async file => {
     const people = readSalaries(await readBook(file));
-    state.salaries = people; state.upload = { name: file.name, count: people.length }; state.choices = {};
+    // A new list replaces everything from the last one: nothing carries over.
+    clearUpload();
+    state.salaries = people; state.upload = { name: file.name, count: people.length };
     refresh();
     loadExtras();
   });
@@ -860,7 +899,7 @@ async function boot(){
   $('btnTaxes').addEventListener('click', exportTaxes);
   $('btnPrintDebit').addEventListener('click', printDebit);
   $('btnForget').addEventListener('click', () => {
-    state.salaries = null; state.upload = null; state.choices = {}; refresh(); flash('Uploaded file cleared.');
+    clearUpload(); refresh(); flash('Uploaded file cleared.');
   });
   window.addEventListener('resize', () => { if (!$('debitSection').hidden) renderDebit(); });
   // the default account, branch and signatory for the debit order
