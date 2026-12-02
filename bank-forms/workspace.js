@@ -37,6 +37,26 @@
     if(source) new MutationObserver(copy).observe(source,{attributes:true,attributeFilter:['data-theme']});
   }
 
+  /* Every move to another Bank forms page asks the server for that page
+     again instead of reusing a copy the browser kept, so a new release
+     shows the moment it is published (GitHub Pages and cPanel let
+     browsers keep pages for a while). The pages are small; the scripts
+     and styles they load are still cached by their ?v= number. */
+  function freshLinks(){
+    document.addEventListener('click',e=>{
+      if(e.defaultPrevented || e.button!==0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a=e.target.closest && e.target.closest('a[href]');
+      if(!a || a.target==='_blank' || a.hasAttribute('download') || (a.getAttribute('href')||'').startsWith('#')) return;
+      let url;
+      try{ url=new URL(a.getAttribute('href'),location.href); }catch(err){ return; }
+      if(url.origin!==location.origin || !/\.html$/.test(url.pathname)) return;
+      const here=location.pathname.replace(/[^/]*$/,'');
+      if(!url.pathname.startsWith(here)) return;   // only pages of Bank forms itself
+      url.searchParams.set('r',Date.now());
+      a.href=url.pathname+url.search+url.hash;
+    },true);
+  }
+
   if(window.BANK_FORMS_WORKSPACE || window.BANK_FORMS_STANDALONE){
     clearOld();
     window.BankFormsMemory=Object.create(null);
@@ -58,6 +78,7 @@
       };
       for(const name of ['mousedown','mousemove','keydown','touchstart','wheel','scroll'])
         window.addEventListener(name,pass,{passive:true,capture:true});
+      freshLinks();
       return;
     }
   }catch(e){}
