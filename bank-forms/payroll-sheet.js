@@ -469,9 +469,32 @@ function renderPayroll(){
     else fr.appendChild(el('td', null, ''));
   });
   tf.appendChild(fr); t.appendChild(tf);
+  freezePayroll(t);
   $('payrollCount').textContent = rows.length + ' employees';
   const s = settings;
   $('calcNote').textContent = `Payroll formulas from Settings > Payroll, with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h.` + (s.formulasNote ? ' ' + s.formulasNote : '') + (state.settingsNote ? ' ' + state.settingsNote : '');
+}
+
+/* Code and Arabic name stay in view while the payroll sheet scrolls
+   sideways (see #tblPayroll .freeze in styles.css). The name column sits
+   just inside the code column, so its offset follows the code column's
+   width, which changes with the data, the fonts and the window. */
+let freezeObserver = null;
+function freezePayroll(t){
+  for (const row of t.rows){
+    const [a, b] = row.cells;
+    if (a) a.classList.add('freeze', 'freeze-1');
+    if (b) b.classList.add('freeze', 'freeze-2');
+  }
+  const first = t.rows[0] && t.rows[0].cells[0];
+  if (!first) return;
+  const place = () => t.style.setProperty('--freeze-1', first.getBoundingClientRect().width + 'px');
+  place();
+  if (window.ResizeObserver){
+    if (freezeObserver) freezeObserver.disconnect();
+    freezeObserver = new ResizeObserver(place);
+    freezeObserver.observe(first);
+  }
 }
 
 function transferRows(){

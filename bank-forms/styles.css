@@ -419,3 +419,16 @@ dialog{background:var(--panel); color:var(--ink); border-color:var(--line)}
 /* Payroll Transfer: tables grow to their full height and the page scrolls;
    they scroll sideways only. */
 body.payrollpage .tablewrap{max-height:none; overflow-x:auto; overflow-y:hidden}
+
+/* Payroll Transfer: room between the payroll sheet and the transfer sheet. */
+.step.sheet-gap{margin-top:40px}
+
+/* Payroll sheet: Code and Arabic name stay in view while scrolling
+   sideways. The table is right to left, so they are pinned to the right;
+   the name's offset is the code column's width, set by payroll-sheet.js. */
+#tblPayroll .freeze{position:sticky; right:0; z-index:2}
+#tblPayroll .freeze-2{right:var(--freeze-1, 0px); box-shadow:inset 1px 0 0 var(--line), -4px 0 6px -4px rgba(0,0,0,.35)}
+#tblPayroll thead th.freeze{z-index:3}
+#tblPayroll tbody td.freeze{background:var(--panel)}
+#tblPayroll tbody tr:nth-child(even) td.freeze{background:linear-gradient(var(--zebra), var(--zebra)), var(--panel)}
+#tblPayroll tbody tr:hover td.freeze{background:linear-gradient(var(--row-hover), var(--row-hover)), var(--panel)}
