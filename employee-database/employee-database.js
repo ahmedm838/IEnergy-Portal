@@ -365,6 +365,9 @@ const ALWAYS_OPTIONAL = new Set([
   'military_service_expiry',
 ])
 
+/** Military service values that carry an expiry date. */
+const MILITARY_WITH_EXPIRY = ['Served-Reserve Forces', 'Postponed']
+
 /** Until a status has its own ticks: what was required before them. */
 const DEFAULT_SECTIONS = ['identity', 'employment', 'contact', 'personal']
 
