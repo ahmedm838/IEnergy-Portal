@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="workspace.js?v=86"></script>
+<script src="workspace.js?v=87"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payroll Transfer</title>
 <meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
-<link rel="icon" type="image/png" href="favicon.png?v=86">
-<link rel="stylesheet" href="styles.css?v=86">
+<link rel="icon" type="image/png" href="favicon.png?v=87">
+<link rel="stylesheet" href="styles.css?v=87">
 </head>
 <body class="sheetpage payrollpage">
 <header>
-  <img class="page-bar-logo" src="assets/logo-mark.png?v=86" alt="iEnergy">
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=87" alt="iEnergy">
   <a class="back" href="forms.html" title="All forms">&#8592;</a>
   <div class="brand">
     <div class="title">Payroll Transfer</div>
@@ -47,12 +47,12 @@
     <label class="drop wide" id="dropSalaries">
       <input type="file" id="fileSalaries" accept=".xlsx,.xls,.csv" hidden>
       <b>Salary list</b>
-      <span>Columns, read by header: <i>Code</i>, <i>Name</i>, <i>Arabic Name</i>, <i>Bank Acc. No.</i>, <i>Basic Salary</i>, <i>Medical Insurance</i> and <i>Union Membership</i> (medical and union may be left blank). The transfer sheet pays into the account in this list. Someone who is not an active employee in the portal can be ticked into payroll, and into the transfer sheet when the list gives their bank account and Arabic name. Everything else &mdash; Arabic name, title, S.I. number and wage, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
+      <span>Columns, read by header: <i>Code</i>, <i>English Name</i>, <i>ID No.</i>, <i>S.I. No.</i>, <i>Bank Acc. No.</i>, <i>Basic Salary</i>, <i>Medical Insurance</i> and <i>Union Membership</i> (medical and union may be left blank; an <i>Arabic Name</i> column is read if present). Code, English name, ID No. and S.I. No. are checked against the employee record, and the account, ID and S.I. numbers for repeats; every difference is listed as a mismatch. The transfer sheet pays into the account in this list. Someone who is not an active employee in the portal can be ticked into payroll, and into the transfer sheet when the list gives their bank account and Arabic name. Everything else &mdash; Arabic name, title, S.I. number and wage, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
       <span id="salaryState" role="status"></span>
     </label>
     <div class="masterTools">
       <button id="btnTemplate" type="button" class="mini">Download salary list form</button>
-      <span class="hint">An Excel form with every active employee&rsquo;s code, English and Arabic name for the period, to fill in and upload. Figures already uploaded are carried into it.</span>
+      <span class="hint">An Excel form with every active employee&rsquo;s code and English name for the period; fill in ID No., S.I. No., bank account and salary, then upload. Figures already uploaded are carried into it.</span>
     </div>
     <div class="masterTools" hidden id="masterTools">
       <button id="btnForget" type="button" class="mini">Clear uploaded file</button>
@@ -94,14 +94,14 @@
 <iframe id="printFrame" title="print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
-<script src="gate.js?v=86"></script>
-<script src="repo-store.js?v=86"></script>
-<script src="data-lists.js?v=86"></script>
-<script src="forms/abk-payroll-transfer.js?v=86"></script>
-<script src="ar-words.js?v=86"></script>
+<script src="gate.js?v=87"></script>
+<script src="repo-store.js?v=87"></script>
+<script src="data-lists.js?v=87"></script>
+<script src="forms/abk-payroll-transfer.js?v=87"></script>
+<script src="ar-words.js?v=87"></script>
 <script src="../payroll-formulas.js?v=2"></script>
-<script src="payroll-calc.js?v=86"></script>
-<script src="payroll-sheet.js?v=86"></script>
+<script src="payroll-calc.js?v=87"></script>
+<script src="payroll-sheet.js?v=87"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>

@@ -342,6 +342,31 @@ export default function Settings() {
     }
   }
 
+  // Which sections of the employee record a status makes mandatory.
+  const sectionsReady = (lookups.statuses ?? []).some((st) => Array.isArray(st.mandatory_sections))
+  async function toggleSection(status, key) {
+    if (readOnly || statusBusy) return
+    setError(null)
+    setNotice(null)
+    const now = sectionsOf(status)
+    const next = now.includes(key) ? now.filter((k) => k !== key) : [...now, key]
+    const ordered = STATUS_SECTIONS.map(([k]) => k).filter((k) => next.includes(k))
+    setStatusBusy(true)
+    try {
+      await run(
+        supabase
+          .from('employee_statuses')
+          .update({ mandatory_sections: ordered })
+          .eq('id', status.id),
+      )
+      await lookups.reload()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setStatusBusy(false)
+    }
+  }
+
   async function togglePayroll(status) {
     setError(null)
     try {
@@ -791,6 +816,53 @@ export default function Settings() {
             ))}
           </tbody>
         </table>
+        {/* Which sections of the Employee Database record have to be
+            filled in for an employee holding each status. The Employee
+            Database page reads these ticks when it saves. */}
+        <div className="border-t border-line px-5 pb-2 pt-4">
+          <h3 className="text-sm font-semibold text-ink">Mandatory sections in the Employee Database</h3>
+          <p className="mt-1 text-xs text-ink-4">
+            Tick the sections that must be filled in for each status. Every field in a ticked
+            section becomes required, except email, office number and company mobile. Payroll
+            needs at least one switch on; Personnel file needs every document uploaded.
+          </p>
+          {!sectionsReady && (
+            <p className="mt-2 text-xs text-ink-3">
+              The database update for these ticks is not installed yet; until it is, the defaults
+              shown are used and changes cannot be saved.
+            </p>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr>
+                <Th>Status</Th>
+                {STATUS_SECTIONS.map(([key, label]) => (
+                  <Th key={key} className="text-center">{label}</Th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {lookups.statuses?.map((s) => (
+                <tr key={s.id}>
+                  <Td className="font-medium text-ink">{s.name}</Td>
+                  {STATUS_SECTIONS.map(([key, label]) => (
+                    <Td key={key} className="text-center">
+                      <Checkbox
+                        label=""
+                        aria-label={`${label} mandatory for ${s.name}`}
+                        checked={sectionsOf(s).includes(key)}
+                        disabled={readOnly || !sectionsReady || statusBusy}
+                        onChange={() => toggleSection(s, key)}
+                      />
+                    </Td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {!readOnly && (
           <form className="flex flex-wrap items-end gap-x-5 gap-y-3 border-t border-line p-5" onSubmit={addStatus}>
             <Field label="New status name" className="min-w-0 flex-1">
@@ -954,6 +1026,21 @@ function TypeEditRow({ value, onChange, onCancel, onSave }) {
     </tr>
   )
 }
+
+/* The eight sections of the Employee Database record, in the page's order. */
+const STATUS_SECTIONS = [
+  ['identity', 'Identity'],
+  ['employment', 'Employment'],
+  ['social_insurance', 'Social insurance'],
+  ['contact', 'Contact'],
+  ['personal', 'Personal'],
+  ['leaving', 'Leaving'],
+  ['payroll', 'Payroll'],
+  ['personnel_file', 'Personnel file'],
+]
+const DEFAULT_SECTIONS = ['identity', 'employment', 'contact', 'personal']
+const sectionsOf = (status) =>
+  Array.isArray(status.mandatory_sections) ? status.mandatory_sections : DEFAULT_SECTIONS
 
 const blankStatus = () => ({ name: '', in_payroll: true, allows_records: false, counts_as_active: false })
 

@@ -192,6 +192,7 @@ const DOCUMENTS = [
 
 const GROUPS = [
   {
+    id: 'identity',
     title: 'Identity',
     // One row of six. The three ID boxes hold short fixed shapes -- 14
     // digits, mm/yy, a date -- so they are narrower and the names wider.
@@ -208,6 +209,7 @@ const GROUPS = [
     ],
   },
   {
+    id: 'employment',
     title: 'Employment',
     // Six, and two rows of six: title, level, department, sector, site
     // and weekend fill the first row exactly, and the second is bus
@@ -269,6 +271,7 @@ const GROUPS = [
     ],
   },
   {
+    id: 'social_insurance',
     title: 'Social insurance',
     fields: [
       { key: 'si_no', label: 'S.I. No.', type: 'text' },
@@ -279,6 +282,7 @@ const GROUPS = [
     ],
   },
   {
+    id: 'contact',
     title: 'Contact',
     /* One row: the employee's own lines, then the secondary contact --
        who, what they are to the employee, their job, their number. The
@@ -302,6 +306,7 @@ const GROUPS = [
     ],
   },
   {
+    id: 'personal',
     title: 'Personal',
     // One row of six, the address on its own row below. Pinned to six
     // because auto-fit at 200px gives only five at laptop width.
@@ -328,6 +333,7 @@ const GROUPS = [
     ],
   },
   {
+    id: 'leaving',
     title: 'Leaving',
     columns: 4,
     fields: [
@@ -339,31 +345,73 @@ const GROUPS = [
 ]
 
 /**
- * The fields a new employee may be saved without.
+ * Which fields have to be filled in.
+
+ * Settings > Employees Database > Employee statuses decides it: each
+ * status ticks the sections of this record that are mandatory for an
+ * employee holding it. Every field in a ticked section is required,
+ * except the few below that are issued rather than collected (not
+ * everybody gets a company line, an email or an office number) and the
+ * military expiry, which has its own rule in validate(). A section that
+ * is not ticked asks for nothing.
  *
- * Everything else in the groups above has to be filled in. The insurance
- * figures are excused because they are not known on the first day --
- * they arrive with the insurance office -- the office number because not
- * everybody has one, the email because not everybody gets an account,
- * and the leaving fields because an employee who is arriving has not
- * left.
+ * Payroll ticked means at least one of its switches is on; Personnel file
+ * ticked means every document that applies is uploaded.
  */
-const OPTIONAL = new Set([
-  'si_date', 'si_code', 'si_basic_wage', 'si_gross_wage',
-  // A company line and a company email are issued, not collected: a new
-  // starter has neither on their first day, and the personal mobile is
-  // the number that actually reaches them.
+const ALWAYS_OPTIONAL = new Set([
   'email', 'office_number', 'company_mobile',
-  'notice_date', 'resignation_date', 'resignation_reason',
   // Required only for Served-Reserve Forces and Postponed; validate()
   // and syncMilitary() handle it.
   'military_service_expiry',
 ])
 
-/** Military service values that carry an expiry date. */
-const MILITARY_WITH_EXPIRY = ['Served-Reserve Forces', 'Postponed']
+/** Until a status has its own ticks: what was required before them. */
+const DEFAULT_SECTIONS = ['identity', 'employment', 'contact', 'personal']
 
-const isRequired = (key) => !OPTIONAL.has(key)
+const SECTION_TITLES = {
+  identity: 'Identity', employment: 'Employment', social_insurance: 'Social insurance',
+  contact: 'Contact', personal: 'Personal', leaving: 'Leaving',
+  payroll: 'Payroll', personnel_file: 'Personnel file',
+}
+
+/** The sections a status makes mandatory. */
+function sectionsFor(statusId) {
+  const list = lookups.statusSections?.[statusId]
+  return new Set(Array.isArray(list) ? list : DEFAULT_SECTIONS)
+}
+
+/** The status chosen on the form, or the record's own. */
+function formStatusId() {
+  const box = $('f_status_id')
+  const raw = box ? box.value : current?.status_id
+  return raw === '' || raw == null ? null : Number(raw)
+}
+
+const SECTION_OF = Object.fromEntries(
+  GROUPS.flatMap((g) => g.fields.map((f) => [f.key, g.id])),
+)
+
+function isRequired(key, statusId = formStatusId()) {
+  if (ALWAYS_OPTIONAL.has(key)) return false
+  const section = SECTION_OF[key]
+  return !!section && sectionsFor(statusId).has(section)
+}
+
+/** Stars and legends follow the status chosen on the form. */
+function syncRequiredMarks() {
+  const form = $('employeeForm')
+  if (!form) return
+  form.querySelectorAll('.db-label[data-key]').forEach((label) => {
+    if (label.dataset.key === 'military_service_expiry') return   // syncMilitary owns it
+    label.textContent = label.dataset.label + (isRequired(label.dataset.key) ? ' *' : '')
+  })
+  const sections = sectionsFor(formStatusId())
+  form.querySelectorAll('legend[data-section]').forEach((legend) => {
+    const on = sections.has(legend.dataset.section)
+    legend.textContent = legend.dataset.title + (on ? ' *' : '')
+    legend.title = on ? 'Mandatory for this status (Settings > Employees Database)' : ''
+  })
+}
 
 /**
  * Every field that stands for a column, in form order.
@@ -435,7 +483,7 @@ $('signOutBtn').addEventListener('click', async () => {
    fetched -- eight requests -- every time this page opened. They are kept
    for a quarter of an hour in this tab; the tracker's Settings page
    drops the copy when it changes one of them. */
-const LOOKUPS_KEY = 'ienergy-lookups:employee-database'
+const LOOKUPS_KEY = 'ienergy-lookups:employee-database:v2'
 const LOOKUPS_MS = 15 * 60 * 1000
 
 /* The S.I. wage bands from Settings. Not part of the cached lists: a
@@ -474,7 +522,9 @@ async function loadLookups() {
     // off the chosen department rather than off the employee.
     q('departments', 'id, name, sector_id', 'sort_order'),
     q('sectors', 'id, name', 'sort_order'),
-    q('employee_statuses', 'id, name', 'sort_order'),
+    // * rather than naming mandatory_sections: the page still opens if that
+    // database update is not installed yet.
+    q('employee_statuses', '*', 'sort_order'),
     q('qualification_degrees', 'id, name_en, name_ar', 'sort_order'),
     q('bus_routes', 'id, name', 'sort_order'),
     // Loaded here, with everything else that needs a session. It used to
@@ -507,6 +557,10 @@ async function loadLookups() {
       )
     })(),
     statuses: rows(statuses).map((r) => [r.id, r.name]),
+    // status id -> the sections of the record it makes mandatory
+    statusSections: Object.fromEntries(
+      rows(statuses).map((r) => [r.id, Array.isArray(r.mandatory_sections) ? r.mandatory_sections : null]),
+    ),
     degrees: rows(degrees).map((r) => [r.id, `${r.name_en} — ${r.name_ar}`]),
     busRoutes: rows(busRoutes).map((r) => [r.id, r.name]),
     governorates: Object.fromEntries(rows(govs).map((r) => [Number(r.code), r.name_ar])),
@@ -1242,7 +1296,8 @@ function fieldControl(field, value) {
   label.className = 'db-label'
   // No star on a derived field: there is nothing to fill in, and the
   // required check skips it for the same reason.
-  label.textContent = field.label + (!field.derived && isRequired(field.key) ? ' *' : '')
+  label.textContent = field.label + (!field.derived && isRequired(field.key, current?.status_id) ? ' *' : '')
+  if (!field.derived) { label.dataset.key = field.key; label.dataset.label = field.label }
   wrap.appendChild(label)
 
   let input
@@ -1767,6 +1822,8 @@ function renderForm(employee) {
     section.className = 'db-group'
     const legend = document.createElement('legend')
     legend.textContent = group.title
+    legend.dataset.section = group.id
+    legend.dataset.title = group.title
     section.appendChild(legend)
     const grid = document.createElement('div')
     grid.className = 'db-grid'
@@ -1790,6 +1847,8 @@ function renderForm(employee) {
   pay.className = 'db-group db-group-wide'
   const payLegend = document.createElement('legend')
   payLegend.textContent = 'Payroll'
+  payLegend.dataset.section = 'payroll'
+  payLegend.dataset.title = 'Payroll'
   pay.appendChild(payLegend)
   const payGrid = document.createElement('div')
   payGrid.className = 'db-switches'
@@ -1817,6 +1876,9 @@ function renderForm(employee) {
 
   // Before the read-only lock below, which must have the last word.
   syncMilitary()
+  // The required marks follow the status picked on the form.
+  syncRequiredMarks()
+  $('f_status_id')?.addEventListener('change', syncRequiredMarks)
 
   if (!(me?.role === 'admin' || me?.role === 'super_admin')) {
     form.querySelectorAll('input, select').forEach((el) => { el.disabled = true })
@@ -1880,6 +1942,8 @@ function personnelFileSection(employee) {
   section.className = 'db-group db-group-wide'
   const legend = document.createElement('legend')
   legend.textContent = 'Personnel file'
+  legend.dataset.section = 'personnel_file'
+  legend.dataset.title = 'Personnel file'
   section.appendChild(legend)
 
   const grid = document.createElement('div')
@@ -2708,13 +2772,36 @@ function validate(v) {
      rule arrived after these records did, and refusing to save somebody
      because a field nobody ever filled is still blank would make the
      page useless for the records it is meant to complete. */
+  /* Which fields are required depends on the status (Settings >
+     Employees Database > Employee statuses). On a new employee, or when
+     the status is being changed, every field the status makes mandatory
+     has to be filled in. Otherwise a field that already has a value
+     cannot be emptied, but one that was never filled does not stop an
+     unrelated correction from being saved. */
+  const statusId = v.status_id ?? null
+  const statusName = (lookups.statuses ?? []).find(([id]) => id === statusId)?.[1] || 'this status'
+  const sections = sectionsFor(statusId)
+  const strict = !current?.id || touched('status_id', v.status_id)
   for (const field of EDITABLE) {
-    if (!isRequired(field.key) || !blank(v[field.key])) continue
-    if (!current?.id) {
-      problems.push(`${field.label} is required.`)
+    if (!isRequired(field.key, statusId) || !blank(v[field.key])) continue
+    if (strict) {
+      problems.push(`${field.label} is required for ${statusName}.`)
     } else if (!blank(current[field.key])) {
       problems.push(`${field.label} cannot be emptied.`)
     }
+  }
+  if (sections.has('payroll') && strict && !PAYROLL.some(([key]) => v[key])) {
+    problems.push(`Payroll: at least one switch must be on for ${statusName}.`)
+  }
+  /* Documents are uploaded after a new employee is saved, so the personnel
+     file is checked when an existing record moves into the status. */
+  if (sections.has('personnel_file') && current?.id && touched('status_id', v.status_id)) {
+    const female = militaryNotApplicable()
+    const missing = DOCUMENTS
+      .filter(([key]) => !(female && key === 'doc_military_certificate'))
+      .filter(([key]) => !$(`f_${key}`)?.checked)
+      .map(([, label]) => label)
+    if (missing.length) problems.push(`Personnel file is mandatory for ${statusName}; still missing: ${missing.join(', ')}.`)
   }
 
   if (v.code == null || !Number.isInteger(v.code)) {

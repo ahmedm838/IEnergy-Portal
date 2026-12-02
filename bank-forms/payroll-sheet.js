@@ -1,7 +1,9 @@
 /* Payroll Transfer.
 
-   The upload carries Code, Name, Bank Acc. No., Basic Salary, Medical
-   Insurance and Union Membership. Bank accounts come only from the upload;
+   The upload carries Code, English Name, ID No., S.I. No., Bank Acc. No.,
+   Basic Salary, Medical Insurance and Union Membership. Code, English name,
+   ID No. and S.I. No. are checked against the employee record and every
+   difference is listed as a mismatch. Bank accounts come only from the upload;
    the portal does not keep them. Everything else comes
    from the portal for the chosen payroll period (21st to 20th, the same cycle
    as the Attendance Tracker):
@@ -165,7 +167,9 @@ const grid = ws => XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: 
 const label = v => String(v || '').toLowerCase().replace(/[^a-z0-9ء-ي]/g, '');
 const UPLOAD_COLUMNS = {
   code:  ['Code', 'Employee Code', 'الكود', 'كود'],
-  name:  ['Name', 'Employee Name', 'English Name', 'الاسم', 'الاسم بالكامل'],
+  name:  ['English Name', 'Name', 'Employee Name', 'Name (English)', 'الاسم', 'الاسم بالكامل'],
+  nationalId: ['ID No.', 'ID No', 'ID Number', 'National ID', 'National ID No.', 'الرقم القومي'],
+  siNo:  ['S.I. No.', 'SI No.', 'SI No', 'S.I. No', 'Social Insurance No.', 'Insurance No.', 'الرقم التأميني'],
   nameAr: ['Arabic Name', 'Name (Arabic)', 'الاسم بالعربي', 'الاسم بالعربية'],
   basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
   medical: ['Medical Insurance', 'Medical', 'التأمين الطبي', 'التأمين الطبي الخاص'],
@@ -178,6 +182,9 @@ const UPLOAD_COLUMNS = {
    transfer sheet's account comes from. The Arabic name column is optional:
    it names someone the portal does not have, or lacks an Arabic name for. */
 const OPTIONAL_UPLOAD = new Set(['nameAr']);
+/* Digits only, Arabic-Indic digits read as Western: "29001011234567",
+   "٢٩٠٠..." and "2900-1011-234567" all compare the same. */
+const digitsOf = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
 function readSalaries(wb){
   let found = null;
   for (const sheet of wb.SheetNames){
@@ -199,6 +206,8 @@ function readSalaries(wb){
     const code = codeKey(r[col.code]);
     if (!/^\d+$/.test(code)) continue;          // totals and blank rows
     people.push({ code, nameEn: String(r[col.name] ?? '').trim(),
+      nationalId: digitsOf(r[col.nationalId]), nationalIdRaw: String(r[col.nationalId] ?? '').trim(),
+      siNo: digitsOf(r[col.siNo]), siNoRaw: String(r[col.siNo] ?? '').trim(),
       nameAr: col.nameAr === -1 ? '' : String(r[col.nameAr] ?? '').replace(/\s+/g, ' ').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
       medicalRaw: r[col.medical], medical: num(r[col.medical]), unionRaw: r[col.union], union: num(r[col.union]),
       bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
@@ -229,6 +238,35 @@ function compute(up, emp){
   return { p, r };
 }
 
+/* ID No. and S.I. No.: the list's own shape, repeats inside the list, and
+   the employee record (when there is one) must agree. */
+let idCounts = {}, siCounts = {};
+function identityChecks(up, emp){
+  const out = [];
+  if (!up.nationalId) out.push(up.nationalIdRaw ? `ID No. is not a number in the salary list: "${up.nationalIdRaw}"` : 'ID No. is missing in the salary list');
+  else {
+    if (!/^[23]\d{13}$/.test(up.nationalId)) out.push(`ID No. in the salary list is not 14 numbers starting with 2 or 3: "${up.nationalIdRaw}"`);
+    if (idCounts[up.nationalId] > 1) out.push('Same ID No. is used by more than one employee in the salary list');
+    if (emp){
+      const portalId = digitsOf(emp.nationalId);
+      if (!portalId) out.push('ID No. is missing in the portal');
+      else if (portalId !== up.nationalId) out.push(`ID No. is different: portal ${portalId}, salary list ${up.nationalId}`);
+    }
+  }
+  const portalSi = emp ? digitsOf(emp.si) : '';
+  if (!up.siNo){
+    if (up.siNoRaw) out.push(`S.I. No. is not a number in the salary list: "${up.siNoRaw}"`);
+    else if (portalSi) out.push(`S.I. No. is missing in the salary list (portal ${portalSi})`);
+  } else {
+    if (siCounts[up.siNo] > 1) out.push('Same S.I. No. is used by more than one employee in the salary list');
+    if (emp){
+      if (!portalSi) out.push(`S.I. No. is missing in the portal (salary list ${up.siNo})`);
+      else if (portalSi !== up.siNo) out.push(`S.I. No. is different: portal ${portalSi}, salary list ${up.siNo}`);
+    }
+  }
+  return out;
+}
+
 /* Clean rows go into both sheets. A mismatched row goes into a sheet only
    when it is ticked for it; nothing ticked, neither. */
 function build(){
@@ -245,6 +283,7 @@ function build(){
     if (canPayroll){ gross = compute(up, emp).r.gross; if (gross < 0) canPayroll = false; }
     const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr;
     const m = { key, source, code: who.code, name: who.nameEn, bank: up ? up.bank : '', reason, canPayroll, canTransfer,
+      nationalId: up ? up.nationalIdRaw : (emp ? emp.nationalId : ''), siNo: up ? up.siNoRaw : (emp ? emp.si : ''),
       why: !up ? 'No basic salary in the upload' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
     state.mismatches.push(m);
     if (canPayroll){
@@ -259,6 +298,11 @@ function build(){
   state.salaries.forEach(u => { if (hasAccount(u.bank)) bankCounts[u.bank] = (bankCounts[u.bank] || 0) + 1; });
   const counts = {};
   state.salaries.forEach(u => { counts[u.code] = (counts[u.code] || 0) + 1; });
+  idCounts = {}; siCounts = {};
+  new Map(state.salaries.map(u => [u.code, u])).forEach(u => {
+    if (u.nationalId) idCounts[u.nationalId] = (idCounts[u.nationalId] || 0) + 1;
+    if (u.siNo) siCounts[u.siNo] = (siCounts[u.siNo] || 0) + 1;
+  });
   const uploadCodes = new Set(state.salaries.map(u => u.code));
   const unmatched = state.portal.people.filter(e => !uploadCodes.has(e.code));
   const claimed = new Set(), seen = new Set();
@@ -269,7 +313,8 @@ function build(){
     let emp = portal.get(up.code);
     const reasons = [];
     if (!emp){
-      const other = unmatched.find(e => !claimed.has(e.code) && e.nameEn && clean(e.nameEn) === clean(up.nameEn));
+      const other = unmatched.find(e => !claimed.has(e.code) && up.nationalId && digitsOf(e.nationalId) === up.nationalId)
+        || unmatched.find(e => !claimed.has(e.code) && e.nameEn && clean(e.nameEn) === clean(up.nameEn));
       if (!other){
         // not an active employee: paid on the list's figures alone, with no
         // attendance, variables or insurance from the portal
@@ -277,11 +322,13 @@ function build(){
         const outsider = Object.assign(blankPerson(up.code), record ? {
             nameEn: record.nameEn, nameAr: record.nameAr, title: record.title, si: record.si, siBasic: record.siBasic,
             siGross: record.siGross, siDate: record.siDate, siTitle: record.siTitle, nationalId: record.nationalId, mobile: record.mobile } : {},
-          { nameEn: (record && record.nameEn) || up.nameEn, nameAr: (record && record.nameAr) || up.nameAr, bank: up.bank, outsider: true });
+          { nameEn: (record && record.nameEn) || up.nameEn, nameAr: (record && record.nameAr) || up.nameAr, bank: up.bank, outsider: true,
+            nationalId: (record && record.nationalId) || up.nationalId, si: (record && record.si) || up.siNo });
         const why = [record ? 'Not active in payroll in the portal (details from their record; no attendance or variables)' : 'Not an employee in the portal (no attendance, variables or insurance)'];
         if (!hasAccount(up.bank)) why.push(up.bank ? `Bank account is not valid in the salary list: "${up.bank}"` : 'Bank account is missing in the salary list');
         else if (bankCounts[up.bank] > 1) why.push('Same bank account is used by more than one employee');
         if (!outsider.nameAr) why.push('Arabic name is missing in the salary list');
+        why.push(...identityChecks(up, record));
         if (!(up.basic > 0)) why.push('Basic salary is missing');
         mismatch('Salary list', up, why.join('; '), up, outsider);
         continue;
@@ -291,7 +338,9 @@ function build(){
       reasons.push(`Code is different: portal ${other.code}, salary list ${up.code}`);
     }
     if (counts[up.code] > 1) reasons.push('Code appears more than once in the salary list');
-    if (up.nameEn && emp.nameEn && clean(up.nameEn) !== clean(emp.nameEn)) reasons.push(`Name is different: portal "${emp.nameEn}", salary list "${up.nameEn}"`);
+    if (!up.nameEn) reasons.push('English name is missing in the salary list');
+    else if (emp.nameEn && clean(up.nameEn) !== clean(emp.nameEn)) reasons.push(`English name is different: portal "${emp.nameEn}", salary list "${up.nameEn}"`);
+    reasons.push(...identityChecks(up, emp));
     if (!(up.basic > 0)) reasons.push(String(up.basicRaw ?? '').trim() ? `Basic salary is not a number: "${up.basicRaw}"` : 'Basic salary is missing');
     else if (up.basic < MIN_BASIC) reasons.push(`Basic salary is below ${MIN_BASIC.toLocaleString('en-US')}`);
     for (const [raw, value, name] of [[up.medicalRaw, up.medical, 'Medical insurance'], [up.unionRaw, up.union, 'Union membership']]){
@@ -581,32 +630,40 @@ function exportTaxes(){
   flash(`Saved the payroll taxes draft with ${rows.length} employees.`);
 }
 
-/* The salary list form: the five upload columns with every active employee
-   in payroll for the period, ready to fill in. Whatever was uploaded already
-   is carried over, so only the changes need typing. */
+/* The salary list form, to fill in and upload: Code, English Name, ID No.,
+   S.I. No., Bank Acc. No., Basic Salary, then Medical Insurance and Union
+   Membership (left blank when nothing is taken). Every active employee in
+   payroll for the period is listed by code and English name; ID No., S.I.
+   No., account and figures are typed in -- the upload checks them against
+   the portal -- and whatever was uploaded already is carried over, so only
+   the changes need typing. */
 function exportTemplate(){
-  const heads = ['Code', 'Name', 'Arabic Name', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
+  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
+  const TEXT = [2, 3, 4], MONEY = [5, 6, 7];
   const before = new Map((state.salaries || []).map(u => [u.code, u]));
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
     const u = before.get(e.code);
-    aoa.push([Number(e.code), e.nameEn, e.nameAr || (u && u.nameAr) || '', (u && u.bank) || '', u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
+    aoa.push([Number(e.code), e.nameEn, (u && u.nationalId) || '', (u && u.siNo) || '', (u && u.bank) || '',
+      u && u.basic ? u.basic : '', u && u.medical ? u.medical : '', u && u.union ? u.union : '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
     const address = XLSX.utils.encode_cell({ r, c });
     const cell = ws[address] || (ws[address] = { t: 's', v: '' });
-    if (r && c >= 4) cell.z = '#,##0.00';
-    if (r && c === 3){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }   // as text: long account numbers keep every digit
+    if (r && MONEY.includes(c)) cell.z = '#,##0.00';
+    // as text: long ID, insurance and account numbers keep every digit
+    if (r && TEXT.includes(c)){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
+    const toFill = r && c >= 2;
     cell.s = {
       font: { name: 'Arial', sz: 11, bold: r === 0, color: { rgb: r === 0 ? 'FFFFFF' : '1A2233' } },
-      alignment: { horizontal: r === 0 || c === 0 || c === 3 ? 'center' : c >= 4 ? 'right' : c === 2 ? 'right' : 'left', vertical: 'center' },
-      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : c >= 4 ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
+      alignment: { horizontal: r === 0 || c === 0 || TEXT.includes(c) ? 'center' : MONEY.includes(c) ? 'right' : 'left', vertical: 'center' },
+      fill: { patternType: 'solid', fgColor: { rgb: r === 0 ? '1F5FA9' : toFill ? 'FFF8E1' : r % 2 ? 'F3F6FB' : 'FFFFFF' } },
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
@@ -736,7 +793,7 @@ function refresh(){
 
   const table = $('tblMismatch'); table.replaceChildren();
   const head = el('thead'), hr = el('tr');
-  ['Payroll', 'Bank transfer', 'Source', 'Employee code', 'Employee name', 'Account', 'Reason'].forEach(l => hr.appendChild(el('th', null, l)));
+  ['Payroll', 'Bank transfer', 'Source', 'Employee code', 'English name', 'ID No.', 'S.I. No.', 'Account', 'Reason'].forEach(l => hr.appendChild(el('th', null, l)));
   head.appendChild(hr); table.appendChild(head);
   const body = el('tbody');
   state.mismatches.forEach(row => {
@@ -754,7 +811,7 @@ function refresh(){
       });
       td.appendChild(box); tr.appendChild(td);
     }
-    ['source', 'code', 'name', 'bank', 'reason'].forEach(k => tr.appendChild(el('td', null, row[k])));
+    ['source', 'code', 'name', 'nationalId', 'siNo', 'bank', 'reason'].forEach(k => tr.appendChild(el('td', null, row[k])));
     body.appendChild(tr);
   });
   table.appendChild(body);

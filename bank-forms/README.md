@@ -39,9 +39,12 @@ the new files.
 ## Payroll Transfer
 
 `payroll-sheet.html` builds the payroll sheet, the transfer sheet and the
-payroll debit order on one page. The upload has six columns: Code, Name,
-Bank Acc. No., Basic Salary, Medical Insurance and Union Membership (a form to
-fill in can be downloaded from the page). Bank accounts come only from this
+payroll debit order on one page. The upload has eight columns: Code, English
+Name, ID No., S.I. No., Bank Acc. No., Basic Salary, Medical Insurance and
+Union Membership (a form to fill in can be downloaded from the page). Code,
+English name, ID No. and S.I. No. are checked against the employee record,
+and bank account, ID and S.I. numbers for repeats inside the list; each
+difference is listed as a mismatch. Bank accounts come only from this
 list; the portal does not keep them. Everything else comes from the portal
 for the chosen period (21st to 20th): the employee record (Arabic name, title,
 S.I. number and basic wage) through the database function
