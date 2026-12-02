@@ -67,6 +67,7 @@ function portalPerson(r){
     title: r.title || '', si: r.si_no || '', siBasic: r.si_basic_wage == null ? null : Number(r.si_basic_wage),
     siGross: r.si_gross_wage == null ? null : Number(r.si_gross_wage), siDate: r.si_date || '', siTitle: r.si_title || '',
     nationalId: r.national_id || '', mobile: r.personal_mobile || '',
+    status: r.status_name || '',
     inReport: !!r.in_report,
     allowances: n0(r.total_allowances), incentive: n0(r.incentive), bonus: n0(r.bonus),
     salaryAdjustment: n0(r.adjustments), overtimeHours: n0(r.overtime), lateHours: n0(r.late_hours),
@@ -122,6 +123,29 @@ async function loadExtras(){
   } catch(e){ /* not readable with this account: the list's own details are used */ }
 }
 
+/* Each payroll employee's status name by code (the payroll taxes draft
+   treats consultants apart). The payroll_statuses database function answers
+   for every employee; until it is installed, the employee records and
+   statuses this account can read are used. A failure only leaves the
+   statuses blank. */
+async function loadStatuses(supabase){
+  const out = new Map();
+  try {
+    const res = await supabase.rpc('payroll_statuses');
+    if (!res.error){
+      (res.data || []).forEach(r => out.set(codeKey(r.code), r.status_name || ''));
+      return out;
+    }
+    const [emps, statuses] = await Promise.all([
+      supabase.from('employees').select('code, status_id').eq('is_active', true),
+      supabase.from('employee_statuses').select('id, name'),
+    ]);
+    const name = new Map((statuses.data || []).map(s => [s.id, s.name || '']));
+    (emps.data || []).forEach(e => out.set(codeKey(e.code), name.get(e.status_id) || ''));
+  } catch (_){ /* statuses stay blank */ }
+  return out;
+}
+
 let loadToken = 0;
 async function loadPortal(){
   const per = currentPeriod(), token = ++loadToken;
@@ -140,7 +164,9 @@ async function loadPortal(){
       rows = await loadFallback(supabase, per);
       note = ' The payroll database update is not installed yet, so only the employees you can see are loaded.';
     } else rows = res.data || [];
+    const statuses = await loadStatuses(supabase);
     if (token !== loadToken) return;
+    rows.forEach(r => { if (!r.status_name) r.status_name = statuses.get(codeKey(r.code)) || ''; });
     state.portal = { period: per, people: rows.map(portalPerson) };
     loadExtras();
     state.portalNote = note;
@@ -588,7 +614,9 @@ function exportTransfer(){
      DTE160 basic salary;
      DTE170 incentive + bonus + overtime value;
      DTE265 allowances + total variables − payroll deductions,
-     so the month's entitlements add up to the payroll sheet's gross salary. */
+     so the month's entitlements add up to the payroll sheet's gross salary.
+   A consultant (employee status "Consultant") has the whole gross salary in
+   DTE235 instead, with DTE160, DTE170 and DTE265 left blank. */
 const TAX_CODES = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI030','EI035','EI040','EI045','EI055','EI060',
   'EI065','EI130','EI070','EI075','EI080','EI085','EI090','EI095','EI100','EI105','EI110','EI115','EI120','EI125',
   'DTE160','DTE170','DTE180','DTE175','DTE190','DTE230','DTE235','DTE260','DTE240','DTE245','DTE250','DTE255','DTE265',
@@ -607,6 +635,7 @@ const taxPhone = v => {
 };
 const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
 const taxNumber = v => { const s = String(v ?? '').replace(/\D/g, ''); return s ? Number(s) : ''; };
+const isConsultant = emp => /^\s*consultant\s*$/i.test(String(emp && emp.status || ''));
 const orBlank = v => Math.abs(v) < 0.005 ? '' : round2(v);
 
 function taxRow(x){
@@ -633,6 +662,10 @@ function taxRow(x){
     DTE170: orBlank(x.p.incentive + x.p.bonus + x.r.overtimeValue),
     DTE265: orBlank(x.p.allowances + x.r.totalVariables - x.r.payrollDeductions),
   };
+  if (isConsultant(x.emp)){
+    v.DTE235 = round2(x.r.gross);
+    v.DTE160 = v.DTE170 = v.DTE265 = '';
+  }
   return TAX_CODES.map(c => v[c] ?? '');
 }
 
