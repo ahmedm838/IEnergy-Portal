@@ -9,7 +9,7 @@
    The defaults, used until somebody saves their own, are what this page
    always did, with net and paid rounded up to the whole pound:
      Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
-     Other deductions      = Medical insurance + Union membership
+     Other deductions      = Medical insurance
      Paid                  = Net - Penalties and latency - Salary advance - Other deductions
 
    The Settings values (tax table, S.I. shares, personal exemption, late
@@ -92,7 +92,7 @@ function annualTax(income){
 
 /* p: basic, insurableBase, allowances, incentive, bonus, overtimeHours,
    deductionDays, lateHours, penaltiesDays, adjustmentDays, adjustmentHours,
-   salaryAdjustment, medicalInsurance, unionMembership, advanceLoan */
+   salaryAdjustment, medicalInsurance, advanceLoan */
 function computeMonth(p){
   const PF = window.PayrollFormulas;
   const scope = PF.run(formulas, PF.fromPageInputs(p), {

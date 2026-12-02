@@ -28,7 +28,7 @@ const SAMPLE = {
   basic: '10000', si_basic_wage: '8000', allowances: '1500', incentive: '0', bonus: '0',
   overtime_hours: '4', deducted_days: '1', late_hours: '3', penalty_days: '0',
   adjusted_days: '0', adjusted_hours: '0', salary_adjustment: '0',
-  medical_insurance: '200', salary_advance: '0', union_membership: '10',
+  medical_insurance: '200', salary_advance: '0',
 }
 
 const toDraft = (rows) => rows.map((r) => ({ key: r.key, label: r.label, calc: r.calc, transfer: r.transfer || '', custom: !!r.custom }))

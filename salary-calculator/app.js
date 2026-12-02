@@ -108,7 +108,6 @@ function wireThousandsSeparators() {
     "incentive",
     "bonus",
     "medicalInsurance",
-    "unionMembership",
     "advanceLoan",
     "salaryAdjustment",
     "insurableBase"
@@ -232,7 +231,7 @@ function clearResults() {
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
  *   Net                = Gross - Employee S.I. - Taxes - Other funds
  *   Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
- *   Other deductions   = Medical insurance + Union membership
+ *   Other deductions   = Medical insurance
  *   Paid               = Net - Penalties and latency - Salary advance - Other deductions
  */
 let PAYROLL_FORMULAS = window.PayrollFormulas.compile(null);
@@ -295,7 +294,6 @@ function calculate(opts) {
     adjustmentHours: v("adjustmentHours"),
     salaryAdjustment: v("salaryAdjustment"),
     medicalInsurance: v("medicalInsurance"),
-    unionMembership: v("unionMembership"),
     advanceLoan: v("advanceLoan"),
   };
 
@@ -316,7 +314,6 @@ function calculate(opts) {
   if (!Number.isFinite(p.adjustmentHours)) errs.push("Adjusted hours is not a valid number.");
   if (!Number.isFinite(p.salaryAdjustment)) errs.push("Salary adjustment is not a valid number.");
   validateNonNegative("Medical insurance", p.medicalInsurance, errs);
-  validateNonNegative("Union membership", p.unionMembership, errs);
   validateNonNegative("Salary advance", p.advanceLoan, errs);
 
   if (errs.length) {
@@ -380,7 +377,7 @@ function computeNetMonthlyForBasicGross(basicGross, p) {
     incentive: 0, bonus: 0, overtimeHours: 0,
     deductionDays: 0, lateHours: 0, penaltiesDays: 0,
     adjustmentDays: 0, adjustmentHours: 0, salaryAdjustment: 0,
-    medicalInsurance: 0, unionMembership: 0, advanceLoan: 0,
+    medicalInsurance: 0, advanceLoan: 0,
   });
   if (r.gross < 0) return { ok: false, reason: "Gross salary became negative." };
   return { ok: true, netMonthly: r.paid, taxMonthly: r.taxes, martyrsMonthly: r.funds, siMonthly: r.siEmployee };
@@ -535,7 +532,6 @@ function resetForm() {
   $("penaltiesDays").value = "";
 
   $("medicalInsurance").value = "";
-  $("unionMembership").value = "";
   $("advanceLoan").value = "";
 
   $("insurableBase").value = "";
@@ -702,7 +698,7 @@ function initCalculatorBindings() {
     "basicGross","allowances","incentive","bonus",
     "overtimeHours","deductionDays","deductionHours","penaltiesDays",
     "adjustmentDays","adjustmentHours","salaryAdjustment",
-    "medicalInsurance","unionMembership","advanceLoan",
+    "medicalInsurance","advanceLoan",
     "insurableBase",
     "solveTargetNet","solveInsurableBase","solveAllowances"
   ].forEach((id) => {
@@ -726,7 +722,7 @@ const CALC_FIELD_IDS = [
   "basicGross", "insurableBase", "allowances", "incentive", "bonus",
   "overtimeHours", "deductionDays", "deductionHours", "penaltiesDays",
   "adjustmentDays", "adjustmentHours", "salaryAdjustment",
-  "medicalInsurance", "unionMembership", "advanceLoan"
+  "medicalInsurance", "advanceLoan"
 ];
 
 // Same cycle as the Attendance Tracker: a period runs from the 21st to the 20th.

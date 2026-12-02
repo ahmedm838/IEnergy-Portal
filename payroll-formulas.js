@@ -52,7 +52,6 @@
     { key: 'salary_adjustment', label: 'Salary adjustment' },
     { key: 'medical_insurance', label: 'Medical insurance' },
     { key: 'salary_advance', label: 'Salary advance' },
-    { key: 'union_membership', label: 'Union membership' },
   ];
 
   /* Values from the same Settings tab. */
@@ -84,7 +83,7 @@
     { key: 'late_deducted_hours', label: 'Late hours deducted', calc: 'max(0, late_hours - late_grace)' },
     { key: 'penalties_latency_days', label: 'Penalties and latency (days)', calc: 'penalty_days + late_deducted_hours / 8' },
     { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value' },
-    { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance + union_membership' },
+    { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance' },
     { key: 'paid', label: 'Paid salary', calc: 'net - penalties_latency - salary_advance - other_deductions',
       transfer: 'roundup(net - penalties_latency - salary_advance - other_deductions)' },
   ];
@@ -280,6 +279,12 @@
      saved (a row added in a later version of the portal) are slotted back
      in where the defaults have them, so a page never reads a name nobody
      computed. */
+  /* Union membership was removed from payroll. A formula saved before
+     that still naming it reads it as 0, so it keeps working unchanged. */
+  function dropUnion(text) {
+    return String(text == null ? '' : text).replace(/\bunion_membership\b/gi, '0');
+  }
+
   function normalize(saved) {
     const list = Array.isArray(saved) ? saved : (saved && Array.isArray(saved.rows) ? saved.rows : null);
     if (!list || !list.length) return DEFAULT_ROWS.map((r) => ({ ...r, transfer: r.transfer || '', custom: false }));
@@ -288,8 +293,8 @@
       .map((r) => ({
         key: String(r.key).trim().toLowerCase(),
         label: String(r.label || r.key),
-        calc: String(r.calc == null ? '' : r.calc),
-        transfer: String(r.transfer == null ? '' : r.transfer),
+        calc: dropUnion(r.calc),
+        transfer: dropUnion(r.transfer),
         custom: !REQUIRED.includes(String(r.key).trim().toLowerCase()),
       }));
     DEFAULT_ROWS.forEach((d, i) => {
@@ -416,7 +421,6 @@
       salary_adjustment: p.salaryAdjustment,
       medical_insurance: p.medicalInsurance,
       salary_advance: p.advanceLoan,
-      union_membership: p.unionMembership || 0,
     };
   }
 

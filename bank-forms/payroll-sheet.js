@@ -1,7 +1,7 @@
 /* Payroll Transfer.
 
    The upload carries Code, English Name, ID No., S.I. No., Bank Acc. No.,
-   Basic Salary, Medical Insurance and Union Membership. Code, English name,
+   Basic Salary and Medical Insurance. Code, English name,
    ID No. and S.I. No. are checked against the employee record and every
    difference is listed as a mismatch. Bank accounts come only from the upload;
    the portal does not keep them. Everything else comes
@@ -179,7 +179,7 @@ async function loadPortal(){
   refresh();
 }
 
-/* ---------- the upload: Code, Name, Basic Salary, Medical Insurance, Union Membership ---------- */
+/* ---------- the upload: Code, Name, Basic Salary, Medical Insurance ---------- */
 const readBook = file => new Promise((resolve, reject) => {
   const r = new FileReader();
   r.onerror = () => reject(new Error('could not read ' + file.name));
@@ -199,11 +199,10 @@ const UPLOAD_COLUMNS = {
   nameAr: ['Arabic Name', 'Name (Arabic)', 'الاسم بالعربي', 'الاسم بالعربية'],
   basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
   medical: ['Medical Insurance', 'Medical', 'التأمين الطبي', 'التأمين الطبي الخاص'],
-  union: ['Union Membership', 'Union', 'Union Fees', 'اشتراك النقابة', 'النقابة'],
   bank: ['Bank Acc. No.', 'Bank Account', 'Bank Account No.', 'Account Number', 'Account No.', 'رقم الحساب البنكي', 'رقم الحساب'],
 };
-/* Medical insurance and union membership may be blank (zero), but a list
-   without those columns at all is refused, so nobody pays out a month with
+/* Medical insurance may be blank (zero), but a list without that column
+   at all is refused, so nobody pays out a month with
    the deductions silently missing. The bank account is the only place the
    transfer sheet's account comes from. The Arabic name column is optional:
    it names someone the portal does not have, or lacks an Arabic name for. */
@@ -235,7 +234,7 @@ function readSalaries(wb){
       nationalId: digitsOf(r[col.nationalId]), nationalIdRaw: String(r[col.nationalId] ?? '').trim(),
       siNo: digitsOf(r[col.siNo]), siNoRaw: String(r[col.siNo] ?? '').trim(),
       nameAr: col.nameAr === -1 ? '' : String(r[col.nameAr] ?? '').replace(/\s+/g, ' ').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
-      medicalRaw: r[col.medical], medical: num(r[col.medical]), unionRaw: r[col.union], union: num(r[col.union]),
+      medicalRaw: r[col.medical], medical: num(r[col.medical]),
       bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
   }
   if (!people.length) throw new Error('No employee rows were found in the salary list.');
@@ -258,7 +257,7 @@ function compute(up, emp){
     allowances: emp.allowances, incentive: emp.incentive, bonus: emp.bonus,
     overtimeHours: emp.overtimeHours, deductionDays: emp.deductionDays, lateHours: emp.lateHours,
     penaltiesDays: emp.penaltiesDays, adjustmentDays: emp.adjustmentDays, adjustmentHours: emp.adjustmentHours,
-    salaryAdjustment: emp.salaryAdjustment, medicalInsurance: up.medical, unionMembership: up.union, advanceLoan: emp.advance,
+    salaryAdjustment: emp.salaryAdjustment, medicalInsurance: up.medical, advanceLoan: emp.advance,
   };
   const r = computeMonth(p);
   return { p, r };
@@ -369,7 +368,7 @@ function build(){
     reasons.push(...identityChecks(up, emp));
     if (!(up.basic > 0)) reasons.push(String(up.basicRaw ?? '').trim() ? `Basic salary is not a number: "${up.basicRaw}"` : 'Basic salary is missing');
     else if (up.basic < MIN_BASIC) reasons.push(`Basic salary is below ${MIN_BASIC.toLocaleString('en-US')}`);
-    for (const [raw, value, name] of [[up.medicalRaw, up.medical, 'Medical insurance'], [up.unionRaw, up.union, 'Union membership']]){
+    for (const [raw, value, name] of [[up.medicalRaw, up.medical, 'Medical insurance']]){
       if (notNumber(raw)) reasons.push(`${name} is not a number: "${raw}"`);
       else if (value < 0) reasons.push(`${name} is negative`);
     }
@@ -436,8 +435,7 @@ const PAYROLL_COLS = [
   ['جزاءات وتأخير', 'Penalties and Latency', x => x.r.penaltiesLatency, 'num'],
   ['السلف', 'Salary Advance',               x => x.p.advanceLoan,      'num'],
   ['التأمين الطبي الخاص', 'Medical Insurance', x => x.p.medicalInsurance, 'num'],
-  ['اشتراك النقابة', 'Union Membership',    x => x.p.unionMembership,  'num'],
-  ['خصومات أخرى', 'Other Deductions (Medical Insurance + Union)', x => x.r.otherDeductions, 'num'],
+  ['خصومات أخرى', 'Other Deductions (Medical Insurance)', x => x.r.otherDeductions, 'num'],
   ['الراتب النقدي', 'Paid Salary',          x => x.r.paid,             'num'],
 ];
 const NUMERIC = k => k === 'num' || k === 'qty';
@@ -690,18 +688,18 @@ function exportTaxes(){
 }
 
 /* The salary list form, to fill in and upload: Code, English Name, ID No.,
-   S.I. No., Bank Acc. No., Basic Salary, then Medical Insurance and Union
-   Membership (left blank when nothing is taken). Every active employee in
+   S.I. No., Bank Acc. No., Basic Salary, then Medical Insurance (left
+   blank when nothing is taken). Every active employee in
    payroll for the period is listed by code and English name only; ID No.,
    S.I. No., account and figures are always left blank to type in, whatever
    was uploaded before, and the upload checks them against the portal. */
 function exportTemplate(){
-  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Union Membership'];
-  const TEXT = [2, 3, 4], MONEY = [5, 6, 7];
+  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance'];
+  const TEXT = [2, 3, 4], MONEY = [5, 6];
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
-    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '', '']);
+    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
@@ -718,7 +716,7 @@ function exportTemplate(){
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
