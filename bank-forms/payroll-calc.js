@@ -90,7 +90,7 @@ function annualTax(income){
   return window.PayrollFormulas.annualTax(income, settings.brackets);
 }
 
-/* p: basic, insurableBase, allowances, incentive, bonus, overtimeHours,
+/* p: basic, insurableBase, siGross, allowances, incentive, bonus, overtimeHours,
    deductionDays, lateHours, penaltiesDays, adjustmentDays, adjustmentHours,
    salaryAdjustment, medicalInsurance, advanceLoan */
 function computeMonth(p){
@@ -105,5 +105,11 @@ function computeMonth(p){
   return PF.toResult(scope);
 }
 
-return { settings, num, client, loadSettings, annualTax, computeMonth };
+/* The formula rows that feed the payroll taxes draft: [{ key, col }], from
+   each row's "Taxes draft column" in Settings > Payroll > Payroll formulas. */
+function taxColumns(){
+  return (formulas.rows || []).filter(r => r.tax_col).map(r => ({ key: r.key, col: r.tax_col }));
+}
+
+return { settings, num, client, loadSettings, annualTax, computeMonth, taxColumns };
 })();

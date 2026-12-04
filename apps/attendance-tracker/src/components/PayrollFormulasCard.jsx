@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, run } from '../lib/supabase'
 import SaveBar from './SaveBar'
-import { Alert, Button, Card, CardHeader, Input, Td, Th } from './ui'
+import { Alert, Button, Card, CardHeader, Input, Select, Td, Th } from './ui'
 // The same engine the Salary Calculator and the Payroll transfer load, so
 // what is checked and worked out here is exactly what they will do.
 import '../../../../payroll-formulas.js'
@@ -22,17 +22,21 @@ const PF = globalThis.PayrollFormulas
  * values and any row above it. Built-in rows can be edited and moved, not
  * removed or renamed, because the pages read them by name; extra helper
  * rows can be added and removed.
+ *
+ * Each row's "Taxes draft column" picks the column of the payroll taxes
+ * draft (Bank forms > Payroll transfer) its Payroll transfer value goes to;
+ * blank keeps it out of the draft, and rows sharing a column are added up.
  */
 
 const SAMPLE = {
-  basic: '10000', si_basic_wage: '8000', allowances: '1500', incentive: '0', bonus: '0',
+  basic: '10000', si_basic_wage: '8000', si_gross_wage: '9000', allowances: '1500', incentive: '0', bonus: '0',
   overtime_hours: '4', deducted_days: '1', late_hours: '3', penalty_days: '0',
   adjusted_days: '0', adjusted_hours: '0', salary_adjustment: '0',
   medical_insurance: '200', salary_advance: '0',
 }
 
-const toDraft = (rows) => rows.map((r) => ({ key: r.key, label: r.label, calc: r.calc, transfer: r.transfer || '', custom: !!r.custom }))
-const strip = (rows) => rows.map(({ key, label, calc, transfer }) => ({ key, label, calc, transfer }))
+const toDraft = (rows) => rows.map((r) => ({ key: r.key, label: r.label, calc: r.calc, transfer: r.transfer || '', tax_col: r.tax_col || '', custom: !!r.custom }))
+const strip = (rows) => rows.map(({ key, label, calc, transfer, tax_col }) => ({ key, label, calc, transfer, tax_col: tax_col || '' }))
 const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—')
 
 export default function PayrollFormulasCard({ readOnly }) {
@@ -104,7 +108,7 @@ export default function PayrollFormulasCard({ readOnly }) {
     const at = Math.max(0, rows.findIndex((r) => r.key === 'gross'))
     setRows((rs) => {
       const copy = [...rs]
-      copy.splice(at, 0, { key: `custom_${n}`, label: `Custom ${n}`, calc: '0', transfer: '', custom: true })
+      copy.splice(at, 0, { key: `custom_${n}`, label: `Custom ${n}`, calc: '0', transfer: '', tax_col: '', custom: true })
       return copy
     })
   }
@@ -144,7 +148,7 @@ export default function PayrollFormulasCard({ readOnly }) {
     <Card>
       <CardHeader
         title="Payroll formulas"
-        subtitle="How the Salary Calculator, its payslip and Bank forms > Payroll transfer work out a salary. Rows run top to bottom: a formula can use the inputs, the Settings values above and any row above it. The Payroll transfer column, where blank, uses the Salary Calculator's formula."
+        subtitle="How the Salary Calculator, its payslip and Bank forms > Payroll transfer work out a salary. Rows run top to bottom: a formula can use the inputs, the Settings values above and any row above it. The Payroll transfer column, where blank, uses the Salary Calculator's formula. The Taxes draft column picks where each row's Payroll transfer value goes in the exported payroll taxes draft; rows sharing a column are added up."
         actions={<Button variant="ghost" size="sm" onClick={() => setShowRef((v) => !v)}>{showRef ? 'Hide' : 'Show'} names and functions</Button>}
       />
       <div className="px-5">
@@ -203,6 +207,7 @@ export default function PayrollFormulasCard({ readOnly }) {
                 <Th className="min-w-[10rem]">Result</Th>
                 <Th className="min-w-[18rem]">Salary Calculator &amp; payslip</Th>
                 <Th className="min-w-[18rem]">Payroll transfer <span className="font-normal text-ink-4">(blank = same)</span></Th>
+                <Th className="min-w-[8rem]">Taxes draft column</Th>
                 {example && <Th className="text-right">Example</Th>}
                 {example && <Th className="text-right">Example transfer</Th>}
                 <Th />
@@ -240,6 +245,18 @@ export default function PayrollFormulasCard({ readOnly }) {
                         placeholder="Same as Salary Calculator"
                         onChange={(e) => setCell(i, 'transfer', e.target.value)} aria-label="Payroll transfer formula" />
                       {trErr.map((e, k) => <div key={k} className="mt-1 text-xs text-on-danger">{e.message}</div>)}
+                    </Td>
+                    <Td>
+                      <Select
+                        className="py-1 font-mono text-xs"
+                        value={r.tax_col || ''} disabled={disabled} dir="ltr"
+                        onChange={(e) => setCell(i, 'tax_col', e.target.value)} aria-label="Taxes draft column">
+                        <option value="">—</option>
+                        {PF.TAX_DRAFT_COLUMNS.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </Select>
+                      {r.tax_col && rows.some((o, j) => j !== i && o.tax_col === r.tax_col) && (
+                        <div className="mt-1 text-xs text-ink-4">Added to the other {r.tax_col} row{rows.filter((o, j) => j !== i && o.tax_col === r.tax_col).length > 1 ? 's' : ''}</div>
+                      )}
                     </Td>
                     {example && <Td className="tabular whitespace-nowrap text-right text-sm">{fmt(example.calc[r.key])}</Td>}
                     {example && (

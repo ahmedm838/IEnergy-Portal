@@ -18,6 +18,9 @@
      calc      formula for the Salary Calculator and its payslip
      transfer  formula for the Payroll transfer; blank = same as calc
      custom    true for a helper row somebody added; can be removed
+     tax_col   the payroll taxes draft column (نموذج القطاع الخاص code, such as
+               DTE160) the row's Payroll transfer value is written to; blank =
+               not in the draft. Several rows on one column are added up.
 
    A formula can use the inputs, the Settings values and any row ABOVE it.
 
@@ -40,6 +43,7 @@
   const INPUTS = [
     { key: 'basic', label: 'Basic salary' },
     { key: 'si_basic_wage', label: 'S.I. basic wage' },
+    { key: 'si_gross_wage', label: 'S.I. gross wage', note: 'from the Employee Database; Payroll transfer only' },
     { key: 'allowances', label: 'Allowances' },
     { key: 'incentive', label: 'Incentive' },
     { key: 'bonus', label: 'Bonus' },
@@ -62,13 +66,29 @@
     { key: 'late_grace', label: 'Late grace hours' },
   ];
 
+  /* Every column of the payroll taxes draft (the Tax Authority's
+     private-sector form), in the form's own order. */
+  const TAX_DRAFT_COLUMNS = ['EI005','EI010','EI015','EI020','EI025','EI026','EI027','EI030','EI035','EI040','EI045','EI055','EI060',
+    'EI065','EI130','EI070','EI075','EI080','EI085','EI090','EI095','EI100','EI105','EI110','EI115','EI120','EI125',
+    'DTE160','DTE170','DTE180','DTE175','DTE190','DTE230','DTE235','DTE260','DTE240','DTE245','DTE250','DTE255','DTE265',
+    'DTE270','DTE275','DTE280','DTE285','DTE290','DTE200','DTE205','DTE210','DTE215','DTE220','DTE225','DTE295',
+    'DAE405','DAE410','DAE415','DAE420','DAE425','DAE430','DAE435','DAE440','DAE450','DAE451','DAE455','DAE460','DAE465',
+    'DAE470','DAE475','TC505','TC510','TC515','TC520','TC525','TC530','END705','TC535','TC540','TC545','TC550','TC555',
+    'TC560','TC565','NAD610','CLD825','NAD615','NAD620','NAD625','NAD630','NAD635','NAD640','NAD645','NAD650','NAD655',
+    'NAD660','CLD805','CLD810','CLD815','CLD820','NAD665'];
+
   const DEFAULT_ROWS = [
+    { key: 'basic_salary', label: 'Basic salary', calc: 'basic', tax_col: 'DTE160' },
+    // An insured employee with no S.I. gross wage on record is taken as
+    // gross = basic wage, as the taxes draft always did.
+    { key: 'si_gross', label: 'S.I. gross wage', calc: 'if(si_basic_wage > 0, if(si_gross_wage > 0, si_gross_wage, si_basic_wage), 0)', tax_col: 'EI100' },
+    { key: 'si_allowances', label: 'S.I. gross − S.I. basic wage', calc: 'max(0, si_gross - si_basic_wage)', tax_col: 'EI105' },
     { key: 'hourly_rate', label: 'Hour value', calc: 'basic / 240' },
     { key: 'day_value', label: 'Day value', calc: 'hourly_rate * 8' },
     { key: 'overtime_value', label: 'Overtime value', calc: 'overtime_hours * hourly_rate * 1.5' },
-    { key: 'total_additions', label: 'Total additions', calc: 'allowances + incentive + bonus + overtime_value' },
+    { key: 'total_additions', label: 'Total additions', calc: 'allowances + incentive + bonus + overtime_value', tax_col: 'DTE170' },
     { key: 'adjusted_days_total', label: 'Adjusted days in total', calc: 'adjusted_days + adjusted_hours / 8' },
-    { key: 'total_variables', label: 'Total variables', calc: 'adjusted_days_total * day_value + salary_adjustment' },
+    { key: 'total_variables', label: 'Total variables', calc: 'adjusted_days_total * day_value + salary_adjustment', tax_col: 'DTE265' },
     { key: 'payroll_deductions', label: 'Total payroll deductions', calc: 'deducted_days * day_value' },
     { key: 'gross', label: 'Gross salary', calc: 'basic + total_additions + total_variables - payroll_deductions' },
     { key: 'si_employee', label: 'Employee S.I. share', calc: 'si_basic_wage * employee_si_pct / 100' },
@@ -82,8 +102,8 @@
       transfer: 'roundup(gross - si_employee - taxes - other_funds)' },
     { key: 'late_deducted_hours', label: 'Late hours deducted', calc: 'max(0, late_hours - late_grace)' },
     { key: 'penalties_latency_days', label: 'Penalties and latency (days)', calc: 'penalty_days + late_deducted_hours / 8' },
-    { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value' },
-    { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance' },
+    { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value', tax_col: 'NAD650' },
+    { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance', tax_col: 'NAD660' },
     { key: 'paid', label: 'Paid salary', calc: 'net - penalties_latency - salary_advance - other_deductions',
       transfer: 'roundup(net - penalties_latency - salary_advance - other_deductions)' },
   ];
@@ -285,22 +305,39 @@
     return String(text == null ? '' : text).replace(/\bunion_membership\b/gi, '0');
   }
 
+  /* A taxes draft column as saved: one of the form's codes, or blank. */
+  function taxCol(v) {
+    const c = String(v == null ? '' : v).trim().toUpperCase();
+    return TAX_DRAFT_COLUMNS.includes(c) ? c : '';
+  }
+  const fresh = (d) => ({ ...d, transfer: d.transfer || '', tax_col: d.tax_col || '', custom: false });
+
   function normalize(saved) {
     const list = Array.isArray(saved) ? saved : (saved && Array.isArray(saved.rows) ? saved.rows : null);
-    if (!list || !list.length) return DEFAULT_ROWS.map((r) => ({ ...r, transfer: r.transfer || '', custom: false }));
+    if (!list || !list.length) return DEFAULT_ROWS.map(fresh);
+    // A set saved before rows had a taxes draft column keeps the built-in
+    // rows' default columns; once saved with columns, blank means blank.
+    const hasCols = list.some((r) => r && Object.prototype.hasOwnProperty.call(r, 'tax_col'));
     const rows = list
       .filter((r) => r && typeof r.key === 'string')
-      .map((r) => ({
-        key: String(r.key).trim().toLowerCase(),
-        label: String(r.label || r.key),
-        calc: dropUnion(r.calc),
-        transfer: dropUnion(r.transfer),
-        custom: !REQUIRED.includes(String(r.key).trim().toLowerCase()),
-      }));
+      .map((r) => {
+        const key = String(r.key).trim().toLowerCase();
+        const def = DEFAULT_ROWS.find((d) => d.key === key);
+        return {
+          key,
+          label: String(r.label || r.key),
+          calc: dropUnion(r.calc),
+          transfer: dropUnion(r.transfer),
+          tax_col: hasCols ? taxCol(r.tax_col) : (def && def.tax_col) || '',
+          custom: !REQUIRED.includes(key),
+        };
+      });
     DEFAULT_ROWS.forEach((d, i) => {
       if (rows.some((r) => r.key === d.key)) return;
       const prev = i > 0 ? rows.findIndex((r) => r.key === DEFAULT_ROWS[i - 1].key) : -1;
-      rows.splice(prev + 1, 0, { ...d, transfer: d.transfer || '', custom: false });
+      // A built-in row added later starts with no column if somebody has
+      // already chosen the columns, so it cannot double a value they mapped.
+      rows.splice(prev + 1, 0, { ...fresh(d), tax_col: hasCols ? '' : d.tax_col || '' });
     });
     return rows;
   }
@@ -409,6 +446,7 @@
     return {
       basic: p.basic,
       si_basic_wage: p.insurableBase,
+      si_gross_wage: p.siGross,
       allowances: p.allowances,
       incentive: p.incentive,
       bonus: p.bonus,
@@ -425,7 +463,7 @@
   }
 
   root.PayrollFormulas = {
-    INPUTS, SETTINGS, DEFAULT_ROWS, REQUIRED, FUNCTIONS: Object.keys(FUNCTIONS),
+    INPUTS, SETTINGS, DEFAULT_ROWS, REQUIRED, TAX_DRAFT_COLUMNS, FUNCTIONS: Object.keys(FUNCTIONS),
     SETTINGS_KEY: 'payroll_formulas',
     parse, compile, run, normalize, describe, annualTax, toResult, fromPageInputs,
   };
