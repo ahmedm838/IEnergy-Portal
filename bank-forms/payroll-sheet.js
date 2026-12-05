@@ -757,7 +757,9 @@ function exportTransfer(){
      DTE160 basic salary, DTE170 total additions, DTE265 total variables,
      NAD650 penalties and latency, NAD660 other deductions.
    A consultant (employee status "Consultant") has the whole gross salary in
-   DTE235 instead, with every other DTE column left blank. */
+   DTE235 instead, with every other DTE column left blank.
+   A CEO (job title "CEO" or "Chief Executive Officer"), when insured, has S.I.
+   status 15 instead of 01, and S.I. allowances (EI105) set to 0. */
 const TAX_CODES = window.PayrollFormulas.TAX_DRAFT_COLUMNS;
 const TAX_BRANCH = 'اى انيرجي لصناعه العدادات';
 /* the mobile is written as the local 11-digit number with its leading 0
@@ -770,10 +772,12 @@ const taxPhone = v => {
 const taxDate = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? Number(String(iso).slice(0, 10).replace(/-/g, '')) : '';
 const taxNumber = v => { const s = String(v ?? '').replace(/\D/g, ''); return s ? Number(s) : ''; };
 const isConsultant = emp => /^\s*consultant\s*$/i.test(String(emp && emp.status || ''));
+const isCeo = emp => /^\s*(ceo|chief\s+executive(\s+officer)?)\s*$/i.test(String(emp && emp.title || ''));
 const orBlank = v => Math.abs(v) < 0.005 ? '' : round2(v);
 
 function taxRow(x){
   const insured = x.p.insurableBase > 0;
+  const ceo = isCeo(x.emp);
   const v = {
     EI010: Number(x.emp.code) || x.emp.code,
     EI015: x.emp.nameAr,
@@ -784,7 +788,7 @@ function taxRow(x){
     EI055: TAX_BRANCH,
     EI060: '01',
     EI130: 30,
-    EI070: insured ? '01' : '21',   // 21: not insured
+    EI070: insured ? (ceo ? '15' : '01') : '21',   // 15: CEO, 21: not insured
     EI075: insured ? taxNumber(x.emp.si) : '',
     EI080: insured ? taxDate(x.emp.siDate) : '',
     EI110: round2(x.p.insurableBase || 0),
@@ -797,6 +801,7 @@ function taxRow(x){
     sums[m.col] = (sums[m.col] || 0) + (Number.isFinite(n) ? n : 0);
   }
   for (const [col, n] of Object.entries(sums)) v[col] = col.startsWith('EI') ? round2(n) : orBlank(n);
+  if (ceo && insured) v.EI105 = 0;   // a CEO has no S.I. allowances
   if (isConsultant(x.emp)){
     for (const col of Object.keys(v)) if (col.startsWith('DTE')) v[col] = '';
     v.DTE235 = round2(x.r.gross);
