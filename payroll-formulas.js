@@ -94,7 +94,9 @@
     { key: 'si_employee', label: 'Employee S.I. share', calc: 'si_basic_wage * employee_si_pct / 100' },
     { key: 'si_company', label: 'Company S.I. share', calc: 'si_basic_wage * company_si_pct / 100' },
     { key: 'taxable', label: 'Taxable salary', calc: 'gross - si_employee' },
-    { key: 'taxable_annual', label: 'Taxable income (annual)', calc: 'max(0, taxable * 12 - personal_exemption)' },
+    // Rounded down to the nearest 10 pounds, as the tax law and the Tax
+    // Authority's system do.
+    { key: 'taxable_annual', label: 'Taxable income (annual)', calc: 'rounddown(max(0, taxable * 12 - personal_exemption) / 10) * 10' },
     { key: 'taxes_annual', label: 'Taxes (annual)', calc: 'tax(taxable_annual)' },
     { key: 'taxes', label: 'Taxes', calc: 'taxes_annual / 12' },
     { key: 'other_funds', label: "Other funds (martyrs' fund)", calc: 'max(0, gross) * 0.0005' },

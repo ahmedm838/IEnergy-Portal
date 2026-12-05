@@ -14,7 +14,8 @@
                               − employee S.I. share − exempt deductions (DAE)
      cumulative net income  = every earlier draft + this month
      annual base            = cumulative net × 360 ÷ days worked so far
-                              − annual personal exemption
+                              − annual personal exemption, rounded down
+                              to the nearest 10 pounds
      tax due to date        = tax(annual base) × days worked so far ÷ 360
      this month's tax       = tax due to date − tax already counted for the
                               earlier drafts
@@ -286,7 +287,8 @@ function monthTax(hist, taxable, month, days, settings){
   let cumNet = 0, counted = 0;
   const due = upTo => {
     const d = [...dayMap].filter(([m]) => m <= upTo).reduce((s, [, v]) => s + v, 0) || 30;
-    const base = Math.max(0, cumNet * 360 / d - exemption);
+    // rounded down to the nearest 10 pounds, as the tax law and the Tax Authority's system do
+    const base = Math.floor(Math.max(0, cumNet * 360 / d - exemption) / 10 + 1e-9) * 10;
     return { d, base, tax: annualTax(base) * d / 360 };
   };
   for (const s of (hist ? hist.steps : [])){
