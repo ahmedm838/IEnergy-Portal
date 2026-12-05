@@ -18,9 +18,16 @@
      tax due to date        = tax(annual base) × days worked so far ÷ 360
      this month's tax       = tax due to date − tax already counted for the
                               earlier drafts
-   The tax already counted for a draft is its TC535 (tax for the period) when
-   the file carries it (a file downloaded back from the Tax Authority), and
-   otherwise the same calculation run draft by draft.
+   The tax already counted for a draft is, when the file carries it (a file
+   downloaded back from the Tax Authority), its END705 (tax worked out for the
+   period), or failing that its TC530 (total tax due to date); otherwise the
+   same calculation run draft by draft.
+
+   A file's columns are found by their codes (EI010, DTE160 ...) or, when it
+   has no row of codes, by the form's Arabic column titles (TITLES below,
+   from the Payroll Draft Items sheet). Two titles are shared by two
+   columns each (علاوات خاصة معفاة: DTE180 then DAE420; نصيب العامل في
+   الأرباح: DTE230 then DAE440); they are taken in the form's order.
    Days worked are each month's EI130 from its basic draft (30 when blank);
    an additional draft adds income, never days. */
 window.TAX_DRAFTS = (function(){
@@ -45,26 +52,156 @@ function parseName(fileName){
   return { kind: m[1] ? 'add' : 'basic', month };
 }
 
+const TITLES = {
+  EI005: "مسلسل",
+  EI010: "كود الموظف",
+  EI015: "اسم الموظف",
+  EI020: "الجنسية",
+  EI025: "الرقم القومي",
+  EI026: "رقم جواز السفر",
+  EI027: "رقم جواز السفر الجديد",
+  EI030: "رقم التليفون",
+  EI035: "حالة تصريح العمل لغير المصريين",
+  EI040: "رقم تصريح العمل",
+  EI045: "الوظيفة",
+  EI055: "اسم الجهة/الفرع",
+  EI060: "المعاملة الضريبية",
+  EI065: "رقم التسجيل الضريبي لجهة العمل الأصلية",
+  EI130: "مدة العمل",
+  EI070: "الحالة التأمينية",
+  EI075: "الرقم التأمينى",
+  EI080: "تاريخ الالتحاق بالتأمينات",
+  EI085: "قسط مدة سابقة",
+  EI090: "تاريخ نهاية الخدمة",
+  EI095: "تاريخ انتهاء الاشتراك من التأمينات الاجتماعية",
+  EI100: "الأجر الشامل",
+  EI105: "بدلات غير خاضعة تأمينيأ",
+  EI110: "الأجر التأميني",
+  EI115: "حالة التأمين الصحي الشامل",
+  EI120: "عدد الزوجات الغير عاملات (التأمين الصحي الشامل)",
+  EI125: "عدد المعالين (التأمين الصحي الشامل)",
+  DTE160: "المرتب الأساسي",
+  DTE170: "مكافات وحوافز/أجر إضافي/منح",
+  DTE180: "علاوات خاصة معفاة",
+  DTE175: "علاوات خاصة خاضعة",
+  DTE190: "عمولات",
+  DTE230: "نصيب العامل في الأرباح",
+  DTE235: "مقابل الخدمة",
+  DTE260: "البقشيش",
+  DTE240: "مرتبات ومكافات رؤساء اعضاء مجلس الادارة (مقابل العمل الإداري)",
+  DTE245: "المقابل النقدى لرصيد الاجازات أثناء الخدمة",
+  DTE250: "مكافأة نهاية الخدمة الخاضعة",
+  DTE255: "مبالغ منصرفة بقوانين خاصة (الجزء المعفي منها)",
+  DTE265: "إضافات وبدلات اخرى خاضعة",
+  DTE270: "ما تحملته المنشاة من ضريبة مرتبات",
+  DTE275: "ما تحملته المنشاة من التأمينات الاجتماعية",
+  DTE280: "مبالغ خاضعة منصرفة بصورة ربع سنوية",
+  DTE285: "مبالغ خاضعة منصرفة بصورة نصف سنوية",
+  DTE290: "مبالغ خاضعة منصرفة بصورة سنوية",
+  DTE200: "مزايا: السيارات",
+  DTE205: "مزايا: الهواتف المحمولة",
+  DTE210: "مزايا: قروض وسلف",
+  DTE215: "مزايا: التأمين على الحياة (حصة صاحب العمل)",
+  DTE220: "مزايا: اسهم الشركة داخل مصر او خارج مصر",
+  DTE225: "مزايا أخرى",
+  DTE295: "اجمالى الاستحقاقات",
+  DAE405: "حصة العامل فى التأمينات الإجتماعية والمعاشات",
+  DAE410: "حصة العامل المستقطعة في التأمين الصحي الشامل",
+  DAE415: "مبالغ معفاة بقوانين خاصة",
+  DAE420: "علاوات خاصة معفاة",
+  DAE425: "العلاوة الاجتماعية/الإضافية لجهات حكومية و ق.ع. وغير خاضع للخدمة المدنية",
+  DAE430: "الاعفاء الشخصى",
+  DAE435: "اقساط (مدة سابقة/اعارة/اعتبارية)",
+  DAE440: "نصيب العامل في الأرباح",
+  DAE450: "اشتراكات العاملين فى صناديق التامين التى تنشاء طبقا لاحكام ق 54 لسنة 75",
+  DAE451: "اشتراكات العاملين فى صناديق التامين التى تنشأ طبقا لاحكام ق 155 لسنة 2024",
+  DAE455: "أقساط التأمين على حياة الممول لمصلحتة ومصلحةزوجته وأولاده القصر",
+  DAE460: "أقساط التأمين الصحي",
+  DAE465: "أقساط تأمين لإستحقاق معاش",
+  DAE470: "إجمالي اشتراكات صناديق التأمين",
+  DAE475: "اجمالى الاستقطاعات",
+  TC505: "صافى الدخل (وعاء الفتره)",
+  TC510: "الوعاء السنوى",
+  TC515: "الضريبة المستحقة عن الفترة للعمالة الاصلية",
+  TC520: "الضريبة المستحقة عن الفترة للعمالة المدرجه بنموذج 3 مرتبات",
+  TC525: "الضريبة المستحقة عن الفترة للعمالة المدرجه بنموذج 2 مرتبات",
+  TC530: "اجمالى الضريبة المستحقة عن جميع انواع العمالة",
+  END705: "الضريبة المحتسبة عن الفترة",
+  TC535: "الضريبة المحتسبة عن الفترات السابقة للمعاملات الضريبية 1 و4 و5 و6 و7",
+  TC540: "الضريبة المحتسبة عن الفترة للمعاملات الضريبية 1 و4 و5 و6 و7",
+  TC545: "الضريبة المحتسبة عن الفترات السابقة للمعاملة ضريبية 2",
+  TC550: "الضريبة المحتسبة عن الفترة للمعاملة ضريبية 2",
+  TC555: "الضريبة المحتسبة عن الفترات السابقة للمعاملة ضريبية 3",
+  TC560: "الضريبة المحتسبة عن الفترة للمعاملة ضريبية 3",
+  TC565: "صافي الأجر النهائي",
+  NAD610: "مشاركه اجتماعيه استقطاع لصندوق الشهداء وما فى حكمها",
+  CLD825: "دعم ذوي الهمم (قانون 200 لسنة 2020)",
+  NAD615: "اضافات: قيمة السلفة/قروض",
+  NAD620: "اضافات: قيمة مكافأة نهاية الخدمة الغير خاضعة",
+  NAD625: "اضافات: قيمة رصيد الأجازات الغير خاضعة",
+  NAD630: "اضافات أخرى",
+  NAD635: "استقطاعات: نفقة",
+  NAD640: "استقطاعات: قيمة قسط السلفة/القرض",
+  NAD645: "استقطاعات: اشتراكات نقابات/أندية",
+  NAD650: "استقطاعات: جزاءات",
+  NAD655: "استقطاعات: قيمة قسط بوليصة التأمين على الحياة",
+  NAD660: "استقطاعات أخرى",
+  CLD805: "حصة الشركة في التأمينات الاجتماعية",
+  CLD810: "حصة الشركة في التأمين الصحي الشامل",
+  CLD815: "المساهمة فى صندوق الشهداء",
+  CLD820: "الدمغات",
+  NAD665: "المبالغ المحولة فعلياً",
+};
+
+/* Arabic titles compared loosely: spaces, tatweel, hamza forms, ى/ي and ة/ه. */
+const looseAr = v => String(v ?? '').replace(/[\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا')
+  .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0600-\u06FFA-Za-z0-9]/g, '').toLowerCase();
+const CODES = Object.keys(TITLES);
+const BY_TITLE = new Map();
+CODES.forEach(c => { const k = looseAr(TITLES[c]); if (!BY_TITLE.has(k)) BY_TITLE.set(k, []); BY_TITLE.get(k).push(c); });
+
+/* A header row's cells as codes: a cell holding a code is that code, one
+   holding a form title is the next unused code with that title. */
+function headerCodes(row){
+  const taken = new Set();
+  return row.map(cell => {
+    const t = String(cell ?? '').trim().toUpperCase();
+    if (CODES.includes(t)){ taken.add(t); return t; }
+    const options = BY_TITLE.get(looseAr(cell)) || [];
+    const c = options.find(o => !taken.has(o));
+    if (c){ taken.add(c); return c; }
+    return '';
+  });
+}
+
 const DTE_SKIP = new Set(['DTE295']);                     // the total, an output
-const DAE_EXEMPT = ['DAE420', 'DAE425', 'DAE435', 'DAE440'];
+const DAE_EXEMPT = ['DAE415', 'DAE420', 'DAE425', 'DAE435', 'DAE440'];
 const DAE_FUNDS = ['DAE450', 'DAE451', 'DAE455', 'DAE460', 'DAE465'];   // their total is DAE470
 
 /* The rows of one draft. Throws when there is no coded header row. */
 function readDraft(wb){
+  // the header is the row naming the most form columns, by code or title,
+  // and it must name the employee code or the national ID
   let found = null;
   for (const sheet of wb.SheetNames){
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, raw: true, defval: '' });
-    const head = rows.slice(0, 20).findIndex(r => r.some(c => String(c).trim().toUpperCase() === 'EI010'));
-    if (head !== -1){ found = { rows, head }; break; }
+    rows.slice(0, 40).forEach((r, i) => {
+      const codes = headerCodes(r), hits = codes.filter(Boolean).length;
+      if (hits >= 5 && (codes.includes('EI010') || codes.includes('EI025')) && (!found || hits > found.hits))
+        found = { rows, head: i, codes, hits };
+    });
+    if (found) break;
   }
-  if (!found) throw new Error('no coded header row (EI010, EI015 ...) was found');
+  if (!found) throw new Error('no header row was found: the columns need the form\'s codes (EI010, DTE160 ...) or its Arabic titles (كود الموظف، المرتب الأساسي ...)');
   const { rows, head } = found;
   const col = {};
-  rows[head].forEach((c, i) => { const k = String(c).trim().toUpperCase(); if (k && !(k in col)) col[k] = i; });
+  found.codes.forEach((k, i) => { if (k && !(k in col)) col[k] = i; });
+  // a row of codes just under a titles row is a header too, not an employee
+  const start = rows[head + 1] && headerCodes(rows[head + 1]).filter(Boolean).length >= 5 ? head + 2 : head + 1;
   const cell = (r, k) => (k in col ? r[col[k]] : '');
   const dteCols = Object.keys(col).filter(k => /^DTE\d+$/.test(k) && !DTE_SKIP.has(k));
   const out = [];
-  for (const r of rows.slice(head + 1)){
+  for (const r of rows.slice(start)){
     const code = codeKey(cell(r, 'EI010')), nationalId = digitsOf(cell(r, 'EI025'));
     if (!/^\d+$/.test(code) && !nationalId) continue;        // blank and total rows
     let gross = dteCols.reduce((s, k) => s + num(cell(r, k)), 0);
@@ -80,7 +217,9 @@ function readDraft(wb){
       siShare: blank(cell(r, 'DAE405')) ? null : num(cell(r, 'DAE405')),
       health: num(cell(r, 'DAE410')),
       exempt: DAE_EXEMPT.reduce((s, k) => s + num(cell(r, k)), 0) + funds,
-      tax: blank(cell(r, 'TC535')) ? null : num(cell(r, 'TC535')),
+      // END705: tax worked out for the period; TC530: total tax due to date
+      tax: blank(cell(r, 'END705')) ? null : num(cell(r, 'END705')),
+      taxToDate: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')),
     });
   }
   if (!out.length) throw new Error('no employee rows were found under the coded header row');
@@ -119,7 +258,7 @@ function buildIndex(files, month, settings){
         month: f.month, kind: f.kind, file: f.name,
         net: r.gross - si - r.health - r.exempt,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
-        tax: r.tax,
+        tax: r.tax, taxToDate: r.taxToDate,
       });
     }
   }
@@ -155,7 +294,9 @@ function monthTax(hist, taxable, month, days, settings){
     else if (!dayMap.has(s.month)) dayMap.set(s.month, 30);
     cumNet += s.net;
     const owed = due(s.month).tax;
-    counted += s.tax != null ? s.tax : owed - counted;
+    if (s.tax != null) counted += s.tax;
+    else if (s.taxToDate != null) counted = s.taxToDate;
+    else counted = owed;
   }
   const earlierNet = cumNet;
   dayMap.set(month, days || 30);
