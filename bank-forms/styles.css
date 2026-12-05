@@ -166,17 +166,19 @@ body.hub{background:var(--bg)}
   padding:4px 10px 6px; border:1px solid var(--line); border-radius:8px; background:var(--panel);
 }
 .back:hover{background:var(--hover); color:var(--ink)}
-.hubMain{display:block; overflow:auto; padding:26px 22px 60px; max-width:980px; margin:0 auto; width:100%}
+.hubMain{display:block; overflow:auto; padding:26px 22px 60px; max-width:1400px; margin:0 auto; width:100%}
 .hubMain section{margin-bottom:30px}
 .step{
   font-size:11.5px; text-transform:uppercase; letter-spacing:.09em;
   color:var(--brand); margin:0 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line);
 }
-/* Five to a row: the five banks fill one row, and ten forms make two.
+/* Seven to a row on a full screen; fewer as the screen narrows.
    Everything stays in view, no sideways scrolling. */
 .cards{
-  display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px;
+  display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:12px;
 }
+.cards .card{padding:12px 13px}
+@media (max-width:1180px){ .cards{grid-template-columns:repeat(5, minmax(0,1fr))} }
 @media (max-width:900px){ .cards{grid-template-columns:repeat(3, minmax(0,1fr))} }
 @media (max-width:620px){ .cards{grid-template-columns:repeat(2, minmax(0,1fr))} }
 .card{
