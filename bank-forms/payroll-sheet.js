@@ -208,6 +208,7 @@ const UPLOAD_COLUMNS = {
   nameAr: ['Arabic Name', 'Name (Arabic)', 'الاسم بالعربي', 'الاسم بالعربية'],
   basic: ['Basic Salary', 'Basic', 'Basic Gross Salary', 'Gross Salary', 'الأجر الأساسي', 'الراتب الأساسي', 'الأجر الشامل الأساسي'],
   medical: ['Medical Insurance', 'Medical', 'التأمين الطبي', 'التأمين الطبي الخاص'],
+  net: ['Net Salary', 'Net Pay', 'Net', 'صافي الراتب', 'صافي المرتب', 'الصافي'],
   bank: ['Bank Acc. No.', 'Bank Account', 'Bank Account No.', 'Account Number', 'Account No.', 'رقم الحساب البنكي', 'رقم الحساب'],
 };
 /* Medical insurance may be blank (zero), but a list without that column
@@ -244,6 +245,7 @@ function readSalaries(wb){
       siNo: digitsOf(r[col.siNo]), siNoRaw: String(r[col.siNo] ?? '').trim(),
       nameAr: col.nameAr === -1 ? '' : String(r[col.nameAr] ?? '').replace(/\s+/g, ' ').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
       medicalRaw: r[col.medical], medical: num(r[col.medical]),
+      netRaw: r[col.net], net: round2(num(r[col.net])),
       bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
   }
   if (!people.length) throw new Error('No employee rows were found in the salary list.');
@@ -286,6 +288,11 @@ function compute(up, emp){
   const r = computeMonth(p, overrides);
   return { p, r, ytd };
 }
+
+/* The net salary typed in the salary list: it is what the transfer sheet
+   and the debit order pay (the payroll sheet keeps the portal's figures). */
+const netCheck = up => notNumber(up.netRaw) ? `Net salary is not a number: "${up.netRaw}"`
+  : !(up.net > 0) ? 'Net salary is missing in the salary list' : '';
 
 /* ID No. and S.I. No.: the list's own shape, repeats inside the list, and
    the employee record (when there is one) must agree. */
@@ -331,7 +338,7 @@ function build(){
     const key = source + '|' + (up ? up.code : '') + '|' + (emp ? emp.code : '');
     let canPayroll = !!(up && emp && up.basic > 0), gross = null;
     if (canPayroll){ gross = compute(up, emp).r.gross; if (gross < 0) canPayroll = false; }
-    const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr;
+    const canTransfer = canPayroll && hasAccount(emp.bank) && !!emp.nameAr && !netCheck(up);
     const m = { key, source, code: who.code, name: who.nameEn, bank: up ? up.bank : '', reason, canPayroll, canTransfer,
       nationalId: up ? up.nationalIdRaw : (emp ? emp.nationalId : ''), siNo: up ? up.siNoRaw : (emp ? emp.si : ''),
       why: !up ? 'No basic salary in the upload' : !(up.basic > 0) ? 'No basic salary in the upload' : gross < 0 ? 'Gross salary is negative' : '' };
@@ -380,6 +387,7 @@ function build(){
         if (!outsider.nameAr) why.push('Arabic name is missing in the salary list');
         why.push(...identityChecks(up, record));
         if (!(up.basic > 0)) why.push('Basic salary is missing');
+        if (netCheck(up)) why.push(netCheck(up));
         mismatch('Salary list', up, why.join('; '), up, outsider);
         continue;
       }
@@ -403,6 +411,7 @@ function build(){
     if (!hasAccount(emp.bank)) reasons.push(emp.bank ? `Bank account is not valid in the salary list: "${emp.bank}"` : 'Bank account is missing in the salary list');
     else if (bankCounts[emp.bank] > 1) reasons.push('Same bank account is used by more than one employee');
     if (!emp.nameAr) reasons.push('Arabic name is missing in the portal and the salary list');
+    if (netCheck(up)) reasons.push(netCheck(up));
     if (!emp.inReport) reasons.push(`No attendance or variables in ${state.portal.period.label}`);
     if (up.basic > 0 && compute(up, emp).r.gross < 0) reasons.push('Gross salary is negative');
     if (reasons.length){ mismatch('Portal & salary list', emp, reasons.join('; '), up, emp); continue; }
@@ -569,8 +578,8 @@ function freezePayroll(t){
 }
 
 function transferRows(){
-  return state.rows.filter(r => r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr).map((r, i) => ({
-    serial: String(i + 1).padStart(2, '0'), name: r.emp.nameAr, bank: r.emp.bank, salary: r.r.paid,
+  return state.rows.filter(r => r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr && r.up.net > 0).map((r, i) => ({
+    serial: String(i + 1).padStart(2, '0'), name: r.emp.nameAr, bank: r.emp.bank, salary: r.up.net,
   }));
 }
 const transferTotal = () => round2(transferRows().reduce((s, r) => s + r.salary, 0));
@@ -586,12 +595,12 @@ function renderTransfer(){
     tr.appendChild(el('td', null, r.serial));
     const nm = el('td', 'ar-cell', r.name); nm.dir = 'rtl'; tr.appendChild(nm);
     tr.appendChild(el('td', 'n', r.bank));
-    tr.appendChild(el('td', 'n', r.salary.toLocaleString('en-US')));
+    tr.appendChild(el('td', 'n', amountText(r.salary)));
     tb.appendChild(tr);
   }
   t.appendChild(tb);
   const tf = el('tfoot'), fr = el('tr');
-  fr.append(el('td', null, ''), el('td', 'n', String(rows.length)), el('td', null, 'Total'), el('td', 'n', transferTotal().toLocaleString('en-US')));
+  fr.append(el('td', null, ''), el('td', 'n', String(rows.length)), el('td', null, 'Total'), el('td', 'n', amountText(transferTotal())));
   tf.appendChild(fr); t.appendChild(tf);
   $('transferCount').textContent = rows.length + ' employees';
 }
@@ -687,7 +696,8 @@ function exportTransfer(){
   const totalRow = aoa.length - 1;
   totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);
   totalCell(ws, totalRow, 3, 2, 'SUM', aoa[totalRow][3]);
-  for (let row = 1; row < aoa.length; row++){ const cell = ws['D' + (row + 1)]; if (cell && cell.t === 'n') cell.z = '#,##0'; }
+  const decimals = rows.some(r => r.salary % 1);
+  for (let row = 1; row < aoa.length; row++){ const cell = ws['D' + (row + 1)]; if (cell && cell.t === 'n') cell.z = decimals ? '#,##0.00' : '#,##0'; }
   styleExport(ws, aoa.length, 4, 1, [0, 1, 2]);
   ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 14 }];
   fitHeaderRows(ws, aoa, 1);
@@ -778,18 +788,19 @@ function exportTaxes(){
 }
 
 /* The salary list form, to fill in and upload: Code, English Name, ID No.,
-   S.I. No., Bank Acc. No., Basic Salary, then Medical Insurance (left
-   blank when nothing is taken). Every active employee in
+   S.I. No., Bank Acc. No., Basic Salary, Medical Insurance (left
+   blank when nothing is taken), then Net Salary, the amount the transfer
+   sheet and the debit order pay. Every active employee in
    payroll for the period is listed by code and English name only; ID No.,
    S.I. No., account and figures are always left blank to type in, whatever
    was uploaded before, and the upload checks them against the portal. */
 function exportTemplate(){
-  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance'];
-  const TEXT = [2, 3, 4], MONEY = [5, 6];
+  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Net Salary'];
+  const TEXT = [2, 3, 4], MONEY = [5, 6, 7];
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
-    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '']);
+    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '', '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
@@ -806,7 +817,7 @@ function exportTemplate(){
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 16 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
@@ -999,7 +1010,7 @@ function refresh(){
     const tr = el('tr'), picked = state.choices[row.key] || { payroll: false, transfer: false };
     for (const [kind, allowed, why] of [
       ['payroll', row.canPayroll, row.why],
-      ['transfer', row.canTransfer, row.canPayroll ? 'No valid bank account in the salary list, or no Arabic name in the portal' : row.why]]){
+      ['transfer', row.canTransfer, row.canPayroll ? 'No valid bank account or net salary in the salary list, or no Arabic name in the portal' : row.why]]){
       const td = el('td', 'pick'), box = el('input');
       box.type = 'checkbox'; box.checked = allowed && !!picked[kind]; box.disabled = !allowed;
       box.setAttribute('aria-label', (kind === 'payroll' ? 'Add to payroll sheet: ' : 'Add to transfer sheet: ') + (row.name || row.code));
