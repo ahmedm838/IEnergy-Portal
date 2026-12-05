@@ -443,3 +443,15 @@ body.payrollpage .tablewrap{max-height:none; overflow-x:auto; overflow-y:hidden}
 #tblPayroll tbody td.freeze{background:var(--panel)}
 #tblPayroll tbody tr:nth-child(even) td.freeze{background:linear-gradient(var(--zebra), var(--zebra)), var(--panel)}
 #tblPayroll tbody tr:hover td.freeze{background:linear-gradient(var(--row-hover), var(--row-hover)), var(--panel)}
+
+/* filter and sort bar over the Payroll transfer's tables (table-tools.js) */
+.tableTools{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 8px}
+.tableTools .hint{margin:0}
+.tableTools .mini.on{border-color:var(--brand); color:var(--brand)}
+.tableTools .sortPick{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted)}
+.tableTools .sortPick select{width:auto; min-width:150px; padding:5px 8px}
+.tablewrap th.sortable{cursor:pointer; user-select:none}
+.tablewrap th.sortable:hover{color:var(--brand)}
+.tablewrap th.sorted::after{content:' ' attr(data-dir); color:var(--brand); font-size:10px}
+.tablewrap thead tr.filterRow th{top:var(--filter-top, 28px); padding:4px; background:var(--head)}
+.tablewrap thead tr.filterRow input{width:100%; min-width:70px; padding:4px 6px; font-size:11.5px; font-weight:400}

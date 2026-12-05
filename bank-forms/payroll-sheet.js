@@ -511,6 +511,7 @@ function renderPayroll(){
   });
   tf.appendChild(fr); t.appendChild(tf);
   freezePayroll(t);
+  window.TableTools.apply(t);
   $('payrollCount').textContent = rows.length + ' employees';
   const s = settings;
   const ytdNote = draftIndex
@@ -559,6 +560,7 @@ function renderYtd(rows){
   });
   tf.appendChild(fr); t.appendChild(tf);
   $('ytdCount').textContent = list.length + ' employees';
+  window.TableTools.apply(t);
 }
 
 /* Code and Arabic name stay in view while the payroll sheet scrolls
@@ -1025,6 +1027,7 @@ function renderDraftPeople(){
     el('td', 'n', String(list.reduce((s, x) => s + x.monthly, 0))), el('td', 'n', String(list.reduce((s, x) => s + x.additional, 0))),
     el('td', null, ''), el('td', 'n', money(list.reduce((s, x) => s + x.net, 0))), el('td', null, ''));
   tf.appendChild(fr); t.appendChild(tf);
+  window.TableTools.apply(t);
 }
 
 /* ---------- screen ---------- */

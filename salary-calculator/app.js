@@ -74,7 +74,8 @@ function clamp(x, lo, hi) {
 
 function fmtEGP(n) {
   if (!Number.isFinite(n)) return "—";
-  return n.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " EGP";
+  // always two decimals, so every calculated figure reads the same way
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " EGP";
 }
 
 function fmtNumber(n, maximumFractionDigits = 2) {
@@ -356,7 +357,7 @@ function calculate(opts) {
   setText("hourlyRate", fmtEGP(r.hourlyRate));
   setText("dayRate", fmtEGP(r.dayRate));
   setText("overtimeValue", fmtEGP(r.overtimeValue));
-  setText("lateDeducted", fmtNumber(r.lateDeductedHours) + " h");
+  setText("lateDeducted", r.lateDeductedHours.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " h");
   setText("companySiMonthly", fmtEGP(r.siCompany));
   setText("taxableAnnual", fmtEGP(r.taxableAnnual));
   setText("taxesAnnual", fmtEGP(r.taxesAnnual));
