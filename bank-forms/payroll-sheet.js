@@ -290,9 +290,13 @@ function compute(up, emp){
 }
 
 /* The net salary typed in the salary list: it is what the transfer sheet
-   and the debit order pay (the payroll sheet keeps the portal's figures). */
-const netCheck = up => notNumber(up.netRaw) ? `Net salary is not a number: "${up.netRaw}"`
-  : !(up.net > 0) ? 'Net salary is missing in the salary list' : '';
+   and the debit order pay (the payroll sheet keeps the portal's figures).
+   Left blank, the payroll calculation's paid salary is paid instead. */
+const netBlank = up => { const t = String(up.netRaw ?? '').replace(/,/g, '').trim(); return t === '' || t === '-'; };
+const netCheck = up => netBlank(up) ? ''
+  : notNumber(up.netRaw) ? `Net salary is not a number: "${up.netRaw}"`
+  : !(up.net > 0) ? `Net salary must be more than 0: "${up.netRaw}"` : '';
+const transferAmount = x => netBlank(x.up) ? x.r.paid : x.up.net;
 
 /* ID No. and S.I. No.: the list's own shape, repeats inside the list, and
    the employee record (when there is one) must agree. */
@@ -578,8 +582,8 @@ function freezePayroll(t){
 }
 
 function transferRows(){
-  return state.rows.filter(r => r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr && r.up.net > 0).map((r, i) => ({
-    serial: String(i + 1).padStart(2, '0'), name: r.emp.nameAr, bank: r.emp.bank, salary: r.up.net,
+  return state.rows.filter(r => r.inTransfer && hasAccount(r.emp.bank) && r.emp.nameAr && transferAmount(r) > 0).map((r, i) => ({
+    serial: String(i + 1).padStart(2, '0'), name: r.emp.nameAr, bank: r.emp.bank, salary: transferAmount(r), fromList: !netBlank(r.up),
   }));
 }
 const transferTotal = () => round2(transferRows().reduce((s, r) => s + r.salary, 0));
