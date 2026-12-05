@@ -17,11 +17,20 @@
 
    The page builds the payroll sheet, the bank transfer sheet and the payroll
    debit order letter for the transfer total. The upload is held only in the
-   workspace's memory; nothing is saved. */
+   workspace's memory; nothing is saved.
+
+   Payroll taxes drafts already filed this year (01 ... 12 for the monthly
+   drafts, add 01 ... for additional ones) can be uploaded too. The month's
+   salary tax is then worked out year to date from them (tax-drafts.js) and
+   replaces the Taxes row of the payroll formulas, so net, paid, the
+   transfer sheet and the taxes draft all follow it. They are held in the
+   workspace's memory the same way. */
 
 const { num, computeMonth, settings } = window.PAYROLL;
 const state = window.BankFormsMemory.payrollTransfer || (window.BankFormsMemory.payrollTransfer =
   { salaries: null, upload: null, portal: null, periodKey: '', rows: [], mismatches: [], choices: {}, debit: {} });
+if (!state.drafts) state.drafts = { files: [], use: true };
+const TD = window.TAX_DRAFTS;
 
 const $ = id => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -251,7 +260,22 @@ const blankPerson = code => ({ id: null, code, nameEn: '', nameAr: '', title: ''
   adjustmentHours: 0, advance: 0 });
 const notNumber = raw => { const t = String(raw ?? '').replace(/,/g, '').trim(); return t !== '' && t !== '-' && !isFinite(Number(t)); };
 
+/* The year-to-date tax, when drafts are uploaded and in use: the month
+   being paid is the month the period ends in. */
+let draftIndex = null;
+const payrollMonth = () => Number((state.portal ? state.portal.period.to : currentPeriod().to).split('-')[1]);
+const draftsInUse = () => state.drafts.use && state.drafts.files.some(f => TD.usage(f, payrollMonth()).used);
+function rebuildDraftIndex(){
+  draftIndex = draftsInUse() ? TD.buildIndex(state.drafts.files, payrollMonth(), settings) : null;
+}
+
 function compute(up, emp){
+  let ytd = null;
+  const overrides = draftIndex ? { taxes: scope => {
+    const hist = TD.find(draftIndex, emp.code, emp.nationalId || (up && up.nationalId));
+    ytd = TD.monthTax(hist, scope.taxable, payrollMonth(), 30, settings);
+    return ytd.tax;
+  } } : undefined;
   const p = {
     basic: up.basic, insurableBase: emp.siBasic || 0, siGross: emp.siGross || 0,
     allowances: emp.allowances, incentive: emp.incentive, bonus: emp.bonus,
@@ -259,8 +283,8 @@ function compute(up, emp){
     penaltiesDays: emp.penaltiesDays, adjustmentDays: emp.adjustmentDays, adjustmentHours: emp.adjustmentHours,
     salaryAdjustment: emp.salaryAdjustment, medicalInsurance: up.medical, advanceLoan: emp.advance,
   };
-  const r = computeMonth(p);
-  return { p, r };
+  const r = computeMonth(p, overrides);
+  return { p, r, ytd };
 }
 
 /* ID No. and S.I. No.: the list's own shape, repeats inside the list, and
@@ -296,11 +320,12 @@ function identityChecks(up, emp){
    when it is ticked for it; nothing ticked, neither. */
 function build(){
   state.rows = []; state.mismatches = [];
+  rebuildDraftIndex();
   if (!state.salaries || !state.portal) return;
   const choice = key => state.choices[key] || { payroll: false, transfer: false };
   const push = (up, emp, inPayroll, inTransfer) => {
-    const { p, r } = compute(up, emp);
-    state.rows.push({ up, emp, p, r, inPayroll, inTransfer });
+    const { p, r, ytd } = compute(up, emp);
+    state.rows.push({ up, emp, p, r, ytd, inPayroll, inTransfer });
   };
   const mismatch = (source, who, reason, up, emp) => {
     const key = source + '|' + (up ? up.code : '') + '|' + (emp ? emp.code : '');
@@ -473,7 +498,52 @@ function renderPayroll(){
   freezePayroll(t);
   $('payrollCount').textContent = rows.length + ' employees';
   const s = settings;
-  $('calcNote').textContent = `Payroll formulas from Settings > Payroll, with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h.` + (s.formulasNote ? ' ' + s.formulasNote : '') + (state.settingsNote ? ' ' + state.settingsNote : '');
+  const ytdNote = draftIndex
+    ? ` Salary tax worked out year to date from ${draftIndex.files.length} uploaded draft${draftIndex.files.length === 1 ? '' : 's'} (${draftIndex.files.map(f => f.name).join(', ')}), replacing the Taxes formula; martyrs’ fund on this month’s basic payroll.`
+    : '';
+  $('calcNote').textContent = `Payroll formulas from Settings > Payroll, with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h.` + ytdNote + (s.formulasNote ? ' ' + s.formulasNote : '') + (state.settingsNote ? ' ' + state.settingsNote : '');
+  renderYtd(rows);
+}
+
+/* How each employee's tax was reached from the drafts. */
+function renderYtd(rows){
+  const box = $('ytdSection');
+  const list = rows.filter(r => r.ytd);
+  box.hidden = !draftIndex || !list.length;
+  if (box.hidden) return;
+  const t = $('tblYtd'); t.replaceChildren();
+  const cols = [
+    ['Code', x => x.emp.code, 'text'],
+    ['English Name', x => x.emp.nameEn, 'text'],
+    ['Drafts found', x => x.ytd.drafts, 'qty'],
+    ['Earlier net income', x => x.ytd.earlierNet, 'num'],
+    ['This month taxable', x => x.r.taxable, 'num'],
+    ['Net income to date', x => x.ytd.cumNet, 'num'],
+    ['Days to date', x => x.ytd.days, 'qty'],
+    ['Annual base', x => x.ytd.base, 'num'],
+    ['Tax due to date', x => x.ytd.dueToDate, 'num'],
+    ['Tax already counted', x => x.ytd.counted, 'num'],
+    ['This month tax', x => x.r.taxes, 'num'],
+    ['Martyrs fund', x => x.r.funds, 'num'],
+  ];
+  const hr = el('tr');
+  cols.forEach(c => hr.appendChild(el('th', null, c[0])));
+  const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody');
+  list.forEach(x => {
+    const tr = el('tr');
+    cols.forEach(([, get, kind]) => tr.appendChild(el('td', kind === 'text' ? null : 'n', kind === 'num' ? money(get(x) || 0) : String(get(x) ?? ''))));
+    if (!x.ytd.drafts) tr.title = 'No earlier draft for this employee: this month only';
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  const tf = el('tfoot'), fr = el('tr');
+  cols.forEach(([name, get, kind], i) => {
+    const sum = ['This month tax', 'Martyrs fund', 'Tax already counted', 'Tax due to date'].includes(name);
+    fr.appendChild(el('td', sum ? 'n' : null, i === 0 ? 'Total' : sum ? money(list.reduce((s, x) => s + (get(x) || 0), 0)) : ''));
+  });
+  tf.appendChild(fr); t.appendChild(tf);
+  $('ytdCount').textContent = list.length + ' employees';
 }
 
 /* Code and Arabic name stay in view while the payroll sheet scrolls
@@ -845,12 +915,68 @@ function printDebit(){
   frame.srcdoc = payrollLetterHtml(debitValues(), DEBIT.fontSize || 16);
 }
 
+/* ---------- payroll taxes drafts ---------- */
+const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+async function takeDrafts(files){
+  const added = [], failed = [];
+  for (const file of files){
+    const named = TD.parseName(file.name);
+    if (!named){ failed.push(`${file.name}: name it 01 to 12, or add 01 to add 12`); continue; }
+    try {
+      const rows = TD.readDraft(await readBook(file));
+      // the same file name again replaces the one uploaded before
+      state.drafts.files = state.drafts.files.filter(f => f.name !== file.name);
+      state.drafts.files.push(Object.assign({ name: file.name, rows }, named));
+      added.push(file.name);
+    } catch(e){ failed.push(`${file.name}: ${e.message}`); }
+  }
+  state.drafts.files.sort((a, b) => (a.month - b.month) || ((a.kind === 'add') - (b.kind === 'add')) || a.name.localeCompare(b.name));
+  refresh();
+  if (failed.length) flash('Not read — ' + failed.join(' · '));
+  else if (added.length) flash(`Read ${added.length} draft${added.length === 1 ? '' : 's'}.`);
+}
+
+function renderDrafts(){
+  const files = state.drafts.files, month = payrollMonth();
+  $('draftTools').hidden = !files.length;
+  $('draftListWrap').hidden = !files.length;
+  $('useDrafts').checked = state.drafts.use;
+  const used = files.filter(f => TD.usage(f, month).used);
+  $('draftState').textContent = !files.length ? 'No drafts uploaded: the Taxes formula in Settings > Payroll is used for this month alone.'
+    : `${files.length} draft${files.length === 1 ? '' : 's'} uploaded, ${used.length} used for ${MONTHS_EN[month - 1]}` + (state.drafts.use ? '.' : ' (switched off: the Taxes formula is used).');
+  const t = $('tblDrafts'); t.replaceChildren();
+  if (!files.length) return;
+  const hr = el('tr');
+  ['File', 'Draft', 'Month', 'Employees', 'Used', ''].forEach(h => hr.appendChild(el('th', null, h)));
+  const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody');
+  const lastBasic = new Map();
+  files.forEach(f => { if (f.kind === 'basic') lastBasic.set(f.month, f); });
+  files.forEach(f => {
+    const u = TD.usage(f, month);
+    const replaced = u.used && f.kind === 'basic' && lastBasic.get(f.month) !== f;
+    const tr = el('tr');
+    tr.appendChild(el('td', null, f.name));
+    tr.appendChild(el('td', null, f.kind === 'add' ? 'Additional' : 'Monthly'));
+    tr.appendChild(el('td', null, MONTHS_EN[f.month - 1]));
+    tr.appendChild(el('td', 'n', String(f.rows.length)));
+    tr.appendChild(el('td', u.used && !replaced ? null : 'off', replaced ? 'No — another monthly draft for the same month was uploaded later' : u.used ? 'Yes' : 'No — ' + u.why.toLowerCase()));
+    const td = el('td'), rm = el('button', 'rm', '×');
+    rm.type = 'button'; rm.title = 'Remove ' + f.name; rm.setAttribute('aria-label', 'Remove ' + f.name);
+    rm.addEventListener('click', () => { state.drafts.files = state.drafts.files.filter(x => x !== f); refresh(); });
+    td.appendChild(rm); tr.appendChild(td);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+}
+
 /* ---------- screen ---------- */
 function refresh(){
   const up = state.upload;
   $('salaryState').textContent = up ? `${up.name} — ${up.count} employees` : 'No file uploaded.';
   $('masterTools').hidden = !up;
   build();
+  renderDrafts();
   const ready = state.rows.length > 0;
   $('results').hidden = !ready;
   $('btnPayroll').disabled = !payrollRows().length;
@@ -938,6 +1064,23 @@ async function boot(){
     refresh();
     loadExtras();
   });
+  {
+    const drop = $('dropDrafts'), input = $('fileDrafts');
+    const take = async list => {
+      const files = Array.from(list || []);
+      if (!files.length) return;
+      drop.classList.add('busy');
+      try { await takeDrafts(files); }
+      catch(e){ flash(e.message); }
+      finally { drop.classList.remove('busy'); input.value = ''; }
+    };
+    input.addEventListener('change', () => take(input.files));
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => take(e.dataTransfer.files));
+  }
+  $('useDrafts').addEventListener('change', () => { state.drafts.use = $('useDrafts').checked; refresh(); });
+  $('btnClearDrafts').addEventListener('click', () => { state.drafts.files = []; refresh(); flash('Drafts cleared.'); });
   $('periodSelect').addEventListener('change', loadPortal);
   $('btnReload').addEventListener('click', loadPortal);
   $('btnTemplate').addEventListener('click', exportTemplate);

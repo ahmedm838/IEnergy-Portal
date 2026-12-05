@@ -269,6 +269,17 @@ body.sheetpage{display:flex; flex-direction:column}
 
 @media (max-width:820px){ .droprow{grid-template-columns:1fr} }
 
+/* payroll taxes drafts and the year-to-date tax */
+.checkline{display:inline-flex; align-items:center; gap:7px; font-size:13px; cursor:pointer}
+.checkline input{width:16px; height:16px; margin:0}
+#draftListWrap{margin-top:10px}
+.tablewrap td.off{color:var(--muted)}
+.tablewrap td .rm{border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; padding:0 4px}
+.tablewrap td .rm:hover{color:var(--brand)}
+details.ytd{margin-top:14px}
+details.ytd summary{cursor:pointer; font-weight:600; font-size:13.5px; margin-bottom:8px}
+details.ytd summary .count{float:none; margin-left:8px}
+
 /* ---------- page bar links ---------- */
 .pagenav{display:flex; gap:2px; margin-left:14px}
 .pagenav a{

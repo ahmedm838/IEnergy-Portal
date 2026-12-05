@@ -92,8 +92,9 @@ function annualTax(income){
 
 /* p: basic, insurableBase, siGross, allowances, incentive, bonus, overtimeHours,
    deductionDays, lateHours, penaltiesDays, adjustmentDays, adjustmentHours,
-   salaryAdjustment, medicalInsurance, advanceLoan */
-function computeMonth(p){
+   salaryAdjustment, medicalInsurance, advanceLoan
+   overrides: optional, see PayrollFormulas.run (the year-to-date tax) */
+function computeMonth(p, overrides){
   const PF = window.PayrollFormulas;
   const scope = PF.run(formulas, PF.fromPageInputs(p), {
     employee_si_pct: settings.empRatePct,
@@ -101,7 +102,7 @@ function computeMonth(p){
     personal_exemption: settings.exemption,
     late_grace: settings.lateGrace,
     brackets: settings.brackets,
-  }, 'transfer');
+  }, 'transfer', overrides);
   return PF.toResult(scope);
 }
 

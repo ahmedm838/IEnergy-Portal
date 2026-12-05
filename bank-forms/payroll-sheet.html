@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="workspace.js?v=94"></script>
+<script src="workspace.js?v=95"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payroll Transfer</title>
 <meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
-<link rel="icon" type="image/png" href="favicon.png?v=94">
-<link rel="stylesheet" href="styles.css?v=94">
+<link rel="icon" type="image/png" href="favicon.png?v=95">
+<link rel="stylesheet" href="styles.css?v=95">
 </head>
 <body class="sheetpage payrollpage">
 <header>
-  <img class="page-bar-logo" src="assets/logo-mark.png?v=94" alt="iEnergy">
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=95" alt="iEnergy">
   <a class="back" href="forms.html" title="All forms">&#8592;</a>
   <div class="brand">
     <div class="title">Payroll Transfer</div>
@@ -43,7 +43,22 @@
   </section>
 
   <section class="step-block">
-    <h2 class="step">2 &middot; Basic salaries</h2>
+    <h2 class="step">2 &middot; Payroll taxes drafts this year</h2>
+    <label class="drop wide" id="dropDrafts">
+      <input type="file" id="fileDrafts" accept=".csv,.xlsx,.xls" multiple hidden>
+      <b>Monthly and additional payroll taxes drafts</b>
+      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and additional drafts <i>add 01</i>, <i>add 02</i> &hellip; This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their TC535 when the file has it). The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
+      <span id="draftState" role="status"></span>
+    </label>
+    <div class="masterTools" hidden id="draftTools">
+      <label class="checkline"><input type="checkbox" id="useDrafts" checked> Work out this month&rsquo;s salary tax from the drafts (year to date)</label>
+      <button id="btnClearDrafts" type="button" class="mini">Clear drafts</button>
+    </div>
+    <div class="tablewrap narrow" id="draftListWrap" hidden><table id="tblDrafts"></table></div>
+  </section>
+
+  <section class="step-block">
+    <h2 class="step">3 &middot; Basic salaries</h2>
     <label class="drop wide" id="dropSalaries">
       <input type="file" id="fileSalaries" accept=".xlsx,.xls,.csv" hidden>
       <b>Salary list</b>
@@ -67,16 +82,22 @@
   </section>
 
   <section class="step-block" id="results" hidden>
-    <h2 class="step">3 &middot; Payroll sheet <span class="count" id="payrollCount"></span></h2>
+    <h2 class="step">4 &middot; Payroll sheet <span class="count" id="payrollCount"></span></h2>
     <p class="hint" id="calcNote"></p>
     <div class="tablewrap rtl"><table id="tblPayroll" dir="rtl"></table></div>
 
-    <h2 class="step sheet-gap">4 &middot; Transfer sheet <span class="count" id="transferCount"></span></h2>
+    <details class="ytd" id="ytdSection" hidden>
+      <summary>Salary tax year to date <span class="count" id="ytdCount"></span></summary>
+      <p class="hint">How each employee&rsquo;s salary tax in the payroll sheet was reached from the uploaded drafts. A negative tax is a refund from the settlement of earlier months.</p>
+      <div class="tablewrap"><table id="tblYtd"></table></div>
+    </details>
+
+    <h2 class="step sheet-gap">5 &middot; Transfer sheet <span class="count" id="transferCount"></span></h2>
     <div class="tablewrap narrow"><table id="tblTransfer"></table></div>
   </section>
 
   <section class="step-block" id="debitSection" hidden>
-    <h2 class="step">5 &middot; Payroll debit order</h2>
+    <h2 class="step">6 &middot; Payroll debit order</h2>
     <p class="hint">The amount is the transfer sheet total. Account, branch and signatory start from <a href="defaults.html">Default values</a>.</p>
     <div class="debitGrid">
       <div class="debitFields" id="debitFields"></div>
@@ -94,14 +115,15 @@
 <iframe id="printFrame" title="print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
-<script src="gate.js?v=94"></script>
-<script src="repo-store.js?v=94"></script>
-<script src="data-lists.js?v=94"></script>
-<script src="forms/abk-payroll-transfer.js?v=94"></script>
-<script src="ar-words.js?v=94"></script>
-<script src="../payroll-formulas.js?v=4"></script>
-<script src="payroll-calc.js?v=94"></script>
-<script src="payroll-sheet.js?v=94"></script>
+<script src="gate.js?v=95"></script>
+<script src="repo-store.js?v=95"></script>
+<script src="data-lists.js?v=95"></script>
+<script src="forms/abk-payroll-transfer.js?v=95"></script>
+<script src="ar-words.js?v=95"></script>
+<script src="../payroll-formulas.js?v=5"></script>
+<script src="payroll-calc.js?v=95"></script>
+<script src="tax-drafts.js?v=95"></script>
+<script src="payroll-sheet.js?v=95"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>

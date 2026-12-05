@@ -384,8 +384,13 @@
        inputs    { basic, si_basic_wage, ... } (missing = 0)
        settings  { employee_si_pct, company_si_pct, personal_exemption, late_grace, brackets }
        which     'calc' or 'transfer'
+       overrides optional { rowKey: function(scope) -> number }: that row's
+                 value is taken from the function instead of its formula,
+                 and every row below it uses the replacement. The Payroll
+                 transfer uses it for the year-to-date tax worked out from
+                 the uploaded payroll taxes drafts.
      Returns every input, Settings value and row by name. */
-  function run(compiledSet, inputs, settings, which) {
+  function run(compiledSet, inputs, settings, which, overrides) {
     const scope = {};
     INPUTS.forEach((x) => { const n = Number(inputs && inputs[x.key]); scope[x.key] = Number.isFinite(n) ? n : 0; });
     SETTINGS.forEach((x) => { const n = Number(settings && settings[x.key]); scope[x.key] = Number.isFinite(n) ? n : 0; });
@@ -393,7 +398,8 @@
     const taxFn = (x) => annualTax(x, brackets);
     for (const c of compiledSet.compiled) {
       const tree = (which === 'transfer' && c.transfer) || c.calc;
-      const v = tree ? evaluate(tree, scope, taxFn) : 0;
+      const swap = overrides && typeof overrides[c.key] === 'function' ? overrides[c.key] : null;
+      const v = swap ? Number(swap(scope)) : tree ? evaluate(tree, scope, taxFn) : 0;
       scope[c.key] = Number.isFinite(v) ? v : 0;
     }
     return scope;
