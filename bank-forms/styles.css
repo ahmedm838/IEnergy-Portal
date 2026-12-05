@@ -250,6 +250,15 @@ body.sheetpage{display:flex; flex-direction:column}
 
 .tablewrap{overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--panel); max-height:62vh}
 .tablewrap.narrow{max-width:720px}
+/* Payroll transfer: the payslip print list */
+.payslipTools{flex-wrap:wrap}
+.payslipTools input[type=search]{
+  flex:1 1 240px; max-width:340px; font:inherit; padding:6px 9px;
+  border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--ink);
+}
+.payslipTools input[type=search]:focus{outline:2px solid var(--ring); outline-offset:-1px; border-color:var(--brand)}
+.payslipList{margin-top:10px; max-height:52vh}
+.payslipList tr.on td{background:var(--hover)}
 .tablewrap table{border-collapse:collapse; font-size:12px; width:100%}
 .tablewrap th, .tablewrap td{border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:5px 8px; white-space:nowrap}
 .tablewrap th{

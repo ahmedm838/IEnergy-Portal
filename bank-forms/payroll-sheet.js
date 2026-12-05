@@ -155,10 +155,37 @@ async function loadStatuses(supabase){
   return out;
 }
 
+/* Each employee's department and sector by code, for the printed payslips.
+   The payroll_departments database function answers for every employee;
+   until it is installed, what this account can read is used. A failure
+   only leaves them blank on the payslip. */
+async function loadDepartments(supabase){
+  const out = new Map();
+  try {
+    const res = await supabase.rpc('payroll_departments');
+    if (!res.error){
+      (res.data || []).forEach(r => out.set(codeKey(r.code), { department: r.department || '', sector: r.sector || '' }));
+      return out;
+    }
+    const [emps, deps, secs] = await Promise.all([
+      supabase.from('employees').select('code, department_id'),
+      supabase.from('departments').select('id, name, sector_id'),
+      supabase.from('sectors').select('id, name'),
+    ]);
+    const sector = new Map((secs.data || []).map(x => [x.id, x.name || '']));
+    const dept = new Map((deps.data || []).map(d => [d.id, d]));
+    (emps.data || []).forEach(e => {
+      const d = dept.get(e.department_id);
+      out.set(codeKey(e.code), { department: d ? d.name || '' : '', sector: d ? sector.get(d.sector_id) || '' : '' });
+    });
+  } catch (_){ /* left blank */ }
+  return out;
+}
+
 let loadToken = 0;
 async function loadPortal(){
   const per = currentPeriod(), token = ++loadToken;
-  if (state.periodKey !== per.key) state.choices = {};
+  if (state.periodKey !== per.key){ state.choices = {}; state.payslipPicks = new Set(); }
   state.periodKey = per.key;
   state.portal = null; state.portalNote = '';
   $('portalState').textContent = `Loading ${per.label} from the portal…`;
@@ -173,8 +200,9 @@ async function loadPortal(){
       rows = await loadFallback(supabase, per);
       note = ' The payroll database update is not installed yet, so only the employees you can see are loaded.';
     } else rows = res.data || [];
-    const statuses = await loadStatuses(supabase);
+    const [statuses, departments] = await Promise.all([loadStatuses(supabase), loadDepartments(supabase)]);
     if (token !== loadToken) return;
+    state.departments = departments;
     rows.forEach(r => { if (!r.status_name) r.status_name = statuses.get(codeKey(r.code)) || ''; });
     state.portal = { period: per, people: rows.map(portalPerson) };
     loadExtras();
@@ -1049,6 +1077,7 @@ function refresh(){
     if (!wrap.dataset.placed){ wrap.scrollLeft = wrap.scrollWidth; wrap.dataset.placed = '1'; }
   }
   renderDebit();
+  renderPayslips();
 
   const table = $('tblMismatch'); table.replaceChildren();
   const head = el('thead'), hr = el('tr');
@@ -1076,6 +1105,117 @@ function refresh(){
   table.appendChild(body);
   $('mismatchSection').hidden = !state.mismatches.length;
   $('mismatchCount').textContent = state.mismatches.length + ' mismatches';
+}
+
+/* ---------- payslips: the user picks whose to print ---------- */
+/* Picks are kept by employee code while the payroll is rebuilt (drafts,
+   ticks, reloads); someone who drops out of the payroll sheet drops out
+   of the picks. A new salary list or period starts with none ticked. */
+const payslipPicks = () => state.payslipPicks || (state.payslipPicks = new Set());
+const foldText = v => String(v ?? '').toLowerCase()
+  .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+  .replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/\s+/g, ' ').trim();
+function payslipMatches(x, q){
+  if (!q) return true;
+  const e = x.emp;
+  return String(e.code).includes(q) || foldText(e.nameEn).includes(q) || foldText(e.nameAr).includes(q);
+}
+function shownPayslipRows(){
+  const q = foldText($('payslipSearch').value);
+  // by code, the order people look a payslip up in
+  return payrollRows().filter(x => payslipMatches(x, q))
+    .sort((a, b) => (Number(a.emp.code) || 0) - (Number(b.emp.code) || 0));
+}
+function pickedPayslipRows(){
+  const picks = payslipPicks();
+  return payrollRows().filter(x => picks.has(x.emp.code))
+    .sort((a, b) => (Number(a.emp.code) || 0) - (Number(b.emp.code) || 0));
+}
+function renderPayslips(){
+  const all = payrollRows();
+  $('payslipSection').hidden = !all.length;
+  if (!all.length) return;
+  const picks = payslipPicks();
+  const inPayroll = new Set(all.map(x => x.emp.code));
+  [...picks].forEach(c => { if (!inPayroll.has(c)) picks.delete(c); });
+
+  const t = $('tblPayslips'); t.replaceChildren();
+  const head = el('thead'), hr = el('tr');
+  const allBox = el('input'); allBox.type = 'checkbox'; allBox.setAttribute('aria-label', 'Tick every employee shown');
+  const th0 = el('th'); th0.appendChild(allBox); hr.appendChild(th0);
+  ['Code', 'English name', 'Arabic name', 'Paid salary'].forEach(l => hr.appendChild(el('th', null, l)));
+  head.appendChild(hr); t.appendChild(head);
+  const body = el('tbody'), shown = shownPayslipRows();
+  shown.forEach(x => {
+    const tr = el('tr', picks.has(x.emp.code) ? 'on' : null);
+    const td = el('td', 'pick'), box = el('input');
+    box.type = 'checkbox'; box.checked = picks.has(x.emp.code);
+    box.setAttribute('aria-label', 'Print payslip: ' + (x.emp.nameEn || x.emp.nameAr || x.emp.code));
+    box.addEventListener('change', () => {
+      if (box.checked) picks.add(x.emp.code); else picks.delete(x.emp.code);
+      renderPayslips();
+    });
+    td.appendChild(box); tr.appendChild(td);
+    tr.appendChild(el('td', null, x.emp.code));
+    tr.appendChild(el('td', null, x.emp.nameEn));
+    const ar = el('td', 'ar-cell', x.emp.nameAr); ar.dir = 'rtl'; tr.appendChild(ar);
+    tr.appendChild(el('td', 'n', money(x.r.paid)));
+    body.appendChild(tr);
+  });
+  if (!shown.length){
+    const tr = el('tr'), td = el('td', null, 'No employees match the search.');
+    td.colSpan = 5; tr.appendChild(td); body.appendChild(tr);
+  }
+  t.appendChild(body);
+  const ticked = shown.filter(x => picks.has(x.emp.code)).length;
+  allBox.checked = shown.length > 0 && ticked === shown.length;
+  allBox.indeterminate = ticked > 0 && ticked < shown.length;
+  allBox.disabled = !shown.length;
+  allBox.addEventListener('change', () => {
+    shown.forEach(x => { if (allBox.checked) picks.add(x.emp.code); else picks.delete(x.emp.code); });
+    renderPayslips();
+  });
+
+  const n = pickedPayslipRows().length, per = window.PayslipTemplate.PER_PAGE;
+  const pages = Math.ceil(n / per);
+  $('payslipCount').textContent = `${n} of ${all.length} selected`;
+  const btn = $('btnPrintPayslips');
+  btn.disabled = !n;
+  btn.textContent = n ? `Print ${n} payslip${n === 1 ? '' : 's'} (${pages} page${pages === 1 ? '' : 's'})` : 'Print payslips';
+  btn.title = n ? '' : 'Tick at least one employee';
+}
+
+function printPayslips(){
+  const rows = pickedPayslipRows();
+  if (!rows.length || !state.portal) return;
+  const period = state.portal.period, depts = state.departments || new Map();
+  const slips = rows.map(x => {
+    const d = depts.get(x.emp.code) || {};
+    return {
+      period,
+      emp: { code: x.emp.code, name: x.emp.nameEn || x.emp.nameAr, title: x.emp.title,
+             department: d.department || '', sector: d.sector || '', si: x.emp.si },
+      p: x.p, r: x.r,
+    };
+  });
+  const html = window.PayslipTemplate.pageHtml(slips, {
+    title: `Payslips - ${period.label}`,
+    logo: new URL('../logo.png', location.href).href,
+  });
+  const frame = $('printFrame');
+  frame.onload = async () => {
+    const doc = frame.contentDocument;
+    try { await doc.fonts.ready; } catch(e){}
+    // wait for the logo (one image, reused) before printing
+    const img = doc.querySelector('img');
+    if (img && !img.complete) await new Promise(res => { img.addEventListener('load', res, { once: true }); img.addEventListener('error', res, { once: true }); });
+    frame.contentWindow.focus(); frame.contentWindow.print();
+  };
+  frame.removeAttribute('src');
+  frame.srcdoc = html;
+  flash(`Printing ${rows.length} payslip${rows.length === 1 ? '' : 's'}.`);
 }
 
 let flashTimer = null;
@@ -1109,6 +1249,7 @@ function hookDrop(dropId, inputId, handler){
 function clearUpload(){
   state.salaries = null; state.upload = null; state.choices = {};
   state.extras = {}; state.rows = []; state.mismatches = [];
+  state.payslipPicks = new Set();
   state.debit = {};
   if (!$('debitSection').hidden) renderDebit();
 }
@@ -1148,6 +1289,10 @@ async function boot(){
   $('btnTransfer').addEventListener('click', exportTransfer);
   $('btnTaxes').addEventListener('click', exportTaxes);
   $('btnPrintDebit').addEventListener('click', printDebit);
+  $('btnPrintPayslips').addEventListener('click', printPayslips);
+  $('payslipSearch').addEventListener('input', renderPayslips);
+  $('btnPayslipAll').addEventListener('click', () => { shownPayslipRows().forEach(x => payslipPicks().add(x.emp.code)); renderPayslips(); });
+  $('btnPayslipNone').addEventListener('click', () => { payslipPicks().clear(); renderPayslips(); });
   $('btnForget').addEventListener('click', () => {
     clearUpload(); refresh(); flash('Uploaded file cleared.');
   });

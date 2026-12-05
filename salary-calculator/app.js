@@ -716,7 +716,7 @@ function initCalculatorBindings() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Optional employee: fill the fields from the database, print payslip */
+/* Optional employee: fill the fields from the database */
 /* ------------------------------------------------------------------ */
 
 const CALC_FIELD_IDS = [
@@ -976,137 +976,10 @@ async function fillFromEmployee() {
   }
 }
 
-function updatePrintButton() {
-  const btn = $("btnPrintPayslip");
-  if (!btn) return;
-  const ready = !!(payslip.employee && lastCalc);
-  btn.disabled = !ready;
-  btn.title = ready ? "Print the payslip for the selected employee"
-    : (payslip.employee ? "Fill the basic salary and calculate first" : "Select an employee and calculate first");
-}
-
-function escHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function payslipHtml() {
-  const emp = payslip.employee;
-  const { p, r } = lastCalc;
-  const per = payslip.period;
-  const money = (x) => (Math.abs(x) < 0.005 ? 0 : x)
-    .toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  // No detail lines under the items: every row is one line high, so the
-  // two columns line up row for row and Paid salary sits level with Gross.
-  const line = (label, value) =>
-    `<tr><td>${escHtml(label)}</td><td class="num">${money(value)}</td></tr>`;
-  const total = (label, value) =>
-    `<tr class="total"><td>${escHtml(label)}</td><td class="num">${money(value)}</td></tr>`;
-
-  const earnings = [
-    line("Basic salary", p.basic),
-    line("Allowances", p.allowances),
-    line("Incentive", p.incentive),
-    line("Bonus", p.bonus),
-    line("Overtime", r.overtimeValue),
-    line("Total variables", r.totalAdjustments),
-    line("Payroll deductions", -r.payrollDeductions),
-    total("Gross salary", r.gross),
-  ].join("");
-
-  const deductions = [
-    line("Employee S.I. share", r.siEmployee),
-    line("Taxes", r.taxes),
-    line("Other funds (martyrs' fund)", r.funds),
-    total("Net salary", r.net),
-    line("Penalties and latency", r.penaltiesLatency),
-    line("Other deductions", r.otherDeductions),
-    line("Salary advance", p.advanceLoan),
-    total("Paid salary", r.paid),
-  ].join("");
-
-  const info = [
-    ["Code", emp.code],
-    ["Name", emp.name || emp.arabic_name],
-    ["Title", emp.title],
-    ["Department", emp.department],
-    ["Sector", emp.sector],
-    ["S.I. number", emp.si_no],
-  ].map(([k, v]) => `<div class="info-item${k === "Name" ? " name" : ""}"><span>${escHtml(k)}</span><strong>${escHtml(v ?? "") || "—"}</strong></div>`).join("");
-
-  const logo = new URL("../logo.png", location.href).href;
-  const printed = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8" />
-<title>Payslip - ${escHtml(emp.code)} - ${escHtml(emp.name || "")} - ${escHtml(per.label)}</title>
-<style>
-  @page { size: A4 portrait; margin: 5mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 12px/1.45 Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 10px; }
-  header img { height: 46px; }
-  header .title { text-align: right; }
-  header h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
-  header p { margin: 2px 0 0; color: #444; }
-  .info { display: flex; flex-wrap: nowrap; gap: 14px; margin: 14px 0; padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; }
-  .info-item { flex: 1 1 auto; min-width: 0; }
-  .info-item.name { flex-grow: 2.5; }
-  .info-item span { display: block; color: #555; font-size: 10.5px; text-transform: uppercase; letter-spacing: .3px; }
-  .info-item strong { display: block; font-size: 12px; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  h2 { font-size: 13px; margin: 0 0 6px; padding: 5px 8px; background: #eee; border: 1px solid #bbb; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 5px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
-  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
-  /* Signatures under the tables. */
-  .bottom { margin-top: 16px; }
-  .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-  .sign div { margin-top: 37px; border-top: 1px solid #111; padding-top: 4px; text-align: center; color: #333; }
-  footer { margin-top: 18px; color: #777; font-size: 10px; text-align: right; }
-</style></head><body>
-<header>
-  <img src="${escHtml(logo)}" alt="iEnergy" />
-  <div class="title"><h1>PAYSLIP</h1><p>${escHtml(per.label)} &middot; ${escHtml(dmy(per.from))} to ${escHtml(dmy(per.to))}</p></div>
-</header>
-<section class="info">${info}</section>
-<section class="cols">
-  <div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
-  <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
-</section>
-<div class="bottom">
-  <div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
-</div>
-<footer>Printed ${escHtml(printed)}</footer>
-</body></html>`;
-}
-
-function printPayslip() {
-  if (!payslip.employee) return;
-  // Re-run so the payslip always matches what is in the fields now.
-  const res = calculate();
-  if (!res) return;
-  let frame = $("payslipFrame");
-  if (frame) frame.remove();
-  frame = document.createElement("iframe");
-  frame.id = "payslipFrame";
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write(payslipHtml());
-  doc.close();
-  const go = () => {
-    try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) {}
-  };
-  const img = doc.querySelector("img");
-  if (img && !img.complete) {
-    img.addEventListener("load", go, { once: true });
-    img.addEventListener("error", go, { once: true });
-  } else {
-    setTimeout(go, 50);
-  }
-}
+/* Payslips are printed from Bank forms > Payroll transfer, four to a page
+   (../payslip-template.js); this page only works the month out. The last
+   result is still cleared whenever a field changes. */
+function updatePrintButton() {}
 
 let basicCalcTimer = null;
 
@@ -1152,7 +1025,6 @@ function initPayslip() {
     if (payslip.employee) fillFromEmployee();
   });
   $("btnClearEmployee").addEventListener("click", clearPayslipEmployee);
-  $("btnPrintPayslip").addEventListener("click", printPayslip);
 
   // With an employee selected, calculate as soon as the basic salary is
   // filled: quietly while typing, with any errors once the field is left.

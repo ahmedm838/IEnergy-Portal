@@ -7,7 +7,7 @@
 <title>Payroll Transfer</title>
 <meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
 <link rel="icon" type="image/png" href="favicon.png?v=101">
-<link rel="stylesheet" href="styles.css?v=101">
+<link rel="stylesheet" href="styles.css?v=102">
 </head>
 <body class="sheetpage payrollpage">
 <header>
@@ -114,6 +114,18 @@
     </div>
   </section>
 
+  <section class="step-block" id="payslipSection" hidden>
+    <h2 class="step">7 &middot; Print payslips <span class="count" id="payslipCount"></span></h2>
+    <p class="hint">Tick the employees whose payslips to print. They use the Salary Calculator&rsquo;s payslip, four to an A4 page, with the payroll sheet&rsquo;s figures.</p>
+    <div class="masterTools payslipTools">
+      <input type="search" id="payslipSearch" placeholder="Search code, English or Arabic name" aria-label="Search employees for payslips">
+      <button id="btnPayslipAll" type="button" class="mini">Select all shown</button>
+      <button id="btnPayslipNone" type="button" class="mini">Clear selection</button>
+      <button id="btnPrintPayslips" type="button" class="primary" disabled>Print payslips</button>
+    </div>
+    <div class="tablewrap narrow payslipList"><table id="tblPayslips"></table></div>
+  </section>
+
 </main>
 
 <div id="toast"></div>
@@ -129,7 +141,8 @@
 <script src="payroll-calc.js?v=101"></script>
 <script src="tax-drafts.js?v=101"></script>
 <script src="table-tools.js?v=101"></script>
-<script src="payroll-sheet.js?v=101"></script>
+<script src="../payslip-template.js?v=1"></script>
+<script src="payroll-sheet.js?v=102"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>
