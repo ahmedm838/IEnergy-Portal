@@ -210,7 +210,8 @@ function readDraft(wb){
     const status = String(cell(r, 'EI070')).trim();
     const funds = blank(cell(r, 'DAE470')) ? DAE_FUNDS.reduce((s, k) => s + num(cell(r, k)), 0) : num(cell(r, 'DAE470'));
     out.push({
-      code: /^\d+$/.test(code) ? code : '', nationalId, name: String(cell(r, 'EI015') || '').trim(),
+      code: /^\d+$/.test(code) ? code : '', nationalId, siNo: digitsOf(cell(r, 'EI075')).replace(/^0+/, ''),
+      name: String(cell(r, 'EI015') || '').trim(),
       days: num(cell(r, 'EI130')),
       gross,
       insured: status !== '' && Number(status) !== 21,
@@ -236,7 +237,9 @@ function usage(file, month){
 }
 
 /* Every employee's earlier drafts, in filing order, for a payroll month.
-   A month with two basic drafts keeps the one uploaded last. */
+   A month with two basic drafts keeps the one uploaded last.
+   A person is the same person across drafts, and is matched to the payroll,
+   by ID No. (EI025) first, then S.I. No. (EI075), and only then by code. */
 function buildIndex(files, month, settings){
   const pct = Number(settings.empRatePct) || 0;
   const used = files.filter(f => usage(f, month).used);
@@ -246,16 +249,23 @@ function buildIndex(files, month, settings){
     .map((f, i) => ({ f, i }))
     .sort((a, b) => (a.f.month - b.f.month) || ((a.f.kind === 'add') - (b.f.kind === 'add')) || (a.i - b.i))
     .map(x => x.f);
-  const people = new Map(), byId = new Map();
+  const people = [], byId = new Map(), bySi = new Map(), byCode = new Map();
+  const lookup = (id, si, code) => (id && byId.get(id)) || (si && bySi.get(si)) || (code && byCode.get(code)) || null;
   for (const f of ordered){
     for (const r of f.rows){
-      let key = r.code || ('id:' + r.nationalId);
-      if (!people.has(key) && r.nationalId && byId.has(r.nationalId)) key = byId.get(r.nationalId);
-      if (!people.has(key)) people.set(key, { steps: [] });
-      if (r.nationalId && !byId.has(r.nationalId)) byId.set(r.nationalId, key);
+      let p = lookup(r.nationalId, r.siNo, r.code);
+      if (!p){ p = { code: '', name: '', nationalId: '', siNo: '', steps: [] }; people.push(p); }
+      // fill in what this draft adds, and index the person by it
+      if (r.nationalId && !p.nationalId) p.nationalId = r.nationalId;
+      if (r.siNo && !p.siNo) p.siNo = r.siNo;
+      if (r.code) p.code = r.code;
+      if (r.name) p.name = r.name;
+      if (p.nationalId && !byId.has(p.nationalId)) byId.set(p.nationalId, p);
+      if (p.siNo && !bySi.has(p.siNo)) bySi.set(p.siNo, p);
+      if (p.code && !byCode.has(p.code)) byCode.set(p.code, p);
       const basic = f.kind === 'basic';
       const si = r.siShare != null ? r.siShare : (basic && r.insured ? r.siWage * pct / 100 : 0);
-      people.get(key).steps.push({
+      p.steps.push({
         month: f.month, kind: f.kind, file: f.name,
         net: r.gross - si - r.health - r.exempt,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
@@ -263,16 +273,26 @@ function buildIndex(files, month, settings){
       });
     }
   }
-  return { people, byId, files: ordered };
+  return { people, byId, bySi, byCode, files: ordered };
 }
 
-function find(index, code, nationalId){
+/* An employee's drafts: by ID No., then S.I. No., then code. */
+function find(index, code, nationalId, siNo){
   if (!index) return null;
-  const c = codeKey(code);
-  if (c && index.people.has(c)) return index.people.get(c);
-  const id = digitsOf(nationalId);
-  if (id && index.byId.has(id)) return index.people.get(index.byId.get(id));
-  return null;
+  const id = digitsOf(nationalId), si = digitsOf(siNo).replace(/^0+/, ''), c = codeKey(code);
+  return (id && index.byId.get(id)) || (si && index.bySi.get(si)) || (c && index.byCode.get(c)) || null;
+}
+
+/* Who is in the drafts: one line per person, for the list on the page. */
+function summary(index){
+  if (!index) return [];
+  return index.people.map(p => ({
+    person: p, code: p.code, name: p.name, nationalId: p.nationalId, siNo: p.siNo,
+    monthly: p.steps.filter(s => s.kind === 'basic').length,
+    additional: p.steps.filter(s => s.kind === 'add').length,
+    months: [...new Set(p.steps.map(s => s.month))].sort((a, b) => a - b),
+    net: round2(p.steps.reduce((t, s) => t + s.net, 0)),
+  }));
 }
 
 /* This month's tax for one employee.
@@ -313,5 +333,5 @@ function monthTax(hist, taxable, month, days, settings){
   };
 }
 
-return { parseName, readDraft, usage, buildIndex, find, monthTax };
+return { parseName, readDraft, usage, buildIndex, find, summary, monthTax };
 })();

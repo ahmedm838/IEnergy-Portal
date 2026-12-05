@@ -7,7 +7,8 @@
    column; where it is blank this page uses the Salary Calculator's formula.
 
    The defaults, used until somebody saves their own, are what this page
-   always did, with net and paid rounded up to the whole pound:
+   always did. Nothing is rounded here; the transfer sheet rounds what it
+   pays up to the whole pound:
      Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
      Other deductions      = Medical insurance
      Paid                  = Net - Penalties and latency - Salary advance - Other deductions

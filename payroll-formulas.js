@@ -100,14 +100,14 @@
     { key: 'taxes_annual', label: 'Taxes (annual)', calc: 'tax(taxable_annual)' },
     { key: 'taxes', label: 'Taxes', calc: 'taxes_annual / 12' },
     { key: 'other_funds', label: "Other funds (martyrs' fund)", calc: 'max(0, gross) * 0.0005' },
-    { key: 'net', label: 'Net salary', calc: 'gross - si_employee - taxes - other_funds',
-      transfer: 'roundup(gross - si_employee - taxes - other_funds)' },
+    { key: 'net', label: 'Net salary', calc: 'gross - si_employee - taxes - other_funds' },
     { key: 'late_deducted_hours', label: 'Late hours deducted', calc: 'max(0, late_hours - late_grace)' },
     { key: 'penalties_latency_days', label: 'Penalties and latency (days)', calc: 'penalty_days + late_deducted_hours / 8' },
     { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value', tax_col: 'NAD650' },
     { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance', tax_col: 'NAD660' },
-    { key: 'paid', label: 'Paid salary', calc: 'net - penalties_latency - salary_advance - other_deductions',
-      transfer: 'roundup(net - penalties_latency - salary_advance - other_deductions)' },
+    // Not rounded here: the Payroll transfer's transfer sheet rounds the
+    // amount it pays up to the whole pound.
+    { key: 'paid', label: 'Paid salary', calc: 'net - penalties_latency - salary_advance - other_deductions' },
   ];
 
   /* The built-in rows the pages read by name. They can be edited, not

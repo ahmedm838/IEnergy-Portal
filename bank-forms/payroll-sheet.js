@@ -216,7 +216,7 @@ const UPLOAD_COLUMNS = {
    the deductions silently missing. The bank account is the only place the
    transfer sheet's account comes from. The Arabic name column is optional:
    it names someone the portal does not have, or lacks an Arabic name for. */
-const OPTIONAL_UPLOAD = new Set(['nameAr']);
+const OPTIONAL_UPLOAD = new Set(['nameAr', 'medical']);
 /* Digits only, Arabic-Indic digits read as Western: "29001011234567",
    "٢٩٠٠..." and "2900-1011-234567" all compare the same. */
 const digitsOf = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
@@ -244,7 +244,7 @@ function readSalaries(wb){
       nationalId: digitsOf(r[col.nationalId]), nationalIdRaw: String(r[col.nationalId] ?? '').trim(),
       siNo: digitsOf(r[col.siNo]), siNoRaw: String(r[col.siNo] ?? '').trim(),
       nameAr: col.nameAr === -1 ? '' : String(r[col.nameAr] ?? '').replace(/\s+/g, ' ').trim(), basicRaw: r[col.basic], basic: num(r[col.basic]),
-      medicalRaw: r[col.medical], medical: num(r[col.medical]),
+      medicalRaw: col.medical === -1 ? '' : r[col.medical], medical: col.medical === -1 ? 0 : num(r[col.medical]),
       netRaw: r[col.net], net: round2(num(r[col.net])),
       bank: col.bank === -1 ? '' : String(r[col.bank] ?? '').replace(/\s+/g, '').trim(), seq: people.length });
   }
@@ -274,7 +274,7 @@ function rebuildDraftIndex(){
 function compute(up, emp){
   let ytd = null;
   const overrides = draftIndex ? { taxes: scope => {
-    const hist = TD.find(draftIndex, emp.code, emp.nationalId || (up && up.nationalId));
+    const hist = TD.find(draftIndex, emp.code, (up && up.nationalId) || emp.nationalId, (up && up.siNo) || emp.si);
     ytd = TD.monthTax(hist, scope.taxable, payrollMonth(), 30, settings);
     return ytd.tax;
   } } : undefined;
@@ -296,7 +296,9 @@ const netBlank = up => { const t = String(up.netRaw ?? '').replace(/,/g, '').tri
 const netCheck = up => netBlank(up) ? ''
   : notNumber(up.netRaw) ? `Net salary is not a number: "${up.netRaw}"`
   : !(up.net > 0) ? `Net salary must be more than 0: "${up.netRaw}"` : '';
-const transferAmount = x => netBlank(x.up) ? x.r.paid : x.up.net;
+/* The transfer sheet is the only place amounts are rounded: up to the
+   whole pound. The payroll sheet shows the calculation unrounded. */
+const transferAmount = x => Math.ceil((netBlank(x.up) ? x.r.paid : x.up.net) - 1e-9);
 
 /* ID No. and S.I. No.: the list's own shape, repeats inside the list, and
    the employee record (when there is one) must agree. */
@@ -661,8 +663,9 @@ function totalCell(ws, r, c, firstDataRow, fn, cached, sourceCol = c){
 function exportPayroll(){
   const rows = payrollRows();
   const aoa = [PAYROLL_COLS.map(c => c[1])];   // English header only
-  for (const r of rows) aoa.push(PAYROLL_COLS.map(([, , get, kind]) => NUMERIC(kind) ? round2(get(r) || 0) : (get(r) ?? '')));
-  const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'عدد الموظفين' : i === 2 ? rows.length : SUMMED.has(i) ? round2(colTotal(rows, i)) : '');
+  // unrounded: the cells show two decimals but keep the full figure
+  for (const r of rows) aoa.push(PAYROLL_COLS.map(([, , get, kind]) => NUMERIC(kind) ? (get(r) || 0) : (get(r) ?? '')));
+  const foot = PAYROLL_COLS.map((c, i) => i === 1 ? 'عدد الموظفين' : i === 2 ? rows.length : SUMMED.has(i) ? colTotal(rows, i) : '');
   aoa.push(foot);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   const totalRow = aoa.length - 1;   // data starts on Excel row 2
@@ -700,7 +703,7 @@ function exportTransfer(){
   const totalRow = aoa.length - 1;
   totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);
   totalCell(ws, totalRow, 3, 2, 'SUM', aoa[totalRow][3]);
-  const decimals = rows.some(r => r.salary % 1);
+  const decimals = false;   // transfer amounts are whole pounds
   for (let row = 1; row < aoa.length; row++){ const cell = ws['D' + (row + 1)]; if (cell && cell.t === 'n') cell.z = decimals ? '#,##0.00' : '#,##0'; }
   styleExport(ws, aoa.length, 4, 1, [0, 1, 2]);
   ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 18 }, { wch: 14 }];
@@ -792,19 +795,19 @@ function exportTaxes(){
 }
 
 /* The salary list form, to fill in and upload: Code, English Name, ID No.,
-   S.I. No., Bank Acc. No., Basic Salary, Medical Insurance (left
-   blank when nothing is taken), then Net Salary, the amount the transfer
-   sheet and the debit order pay. Every active employee in
+   S.I. No., Bank Acc. No., Basic Salary, then Net Salary, the amount the
+   transfer sheet and the debit order pay. (Medical insurance is no longer
+   in the list; an older list that still has the column is read as before.) Every active employee in
    payroll for the period is listed by code and English name only; ID No.,
    S.I. No., account and figures are always left blank to type in, whatever
    was uploaded before, and the upload checks them against the portal. */
 function exportTemplate(){
-  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Medical Insurance', 'Net Salary'];
-  const TEXT = [2, 3, 4], MONEY = [5, 6, 7];
+  const heads = ['Code', 'English Name', 'ID No.', 'S.I. No.', 'Bank Acc. No.', 'Basic Salary', 'Net Salary'];
+  const TEXT = [2, 3, 4], MONEY = [5, 6];
   const people = state.portal ? state.portal.people.slice().sort((a, b) => Number(a.code) - Number(b.code)) : [];
   const aoa = [heads];
   for (const e of people){
-    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '', '']);
+    aoa.push([Number(e.code), e.nameEn, '', '', '', '', '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 0; r < aoa.length; r++) for (let c = 0; c < heads.length; c++){
@@ -821,7 +824,7 @@ function exportTemplate(){
       border: { bottom: { style: 'thin', color: { rgb: 'D8DEE8' } } },
     };
   }
-  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 16 }];
+  ws['!cols'] = [{ wch: 10 }, { wch: 34 }, { wch: 18 }, { wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 16 }];
   ws['!rows'] = [{ hpt: 20 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
@@ -960,7 +963,7 @@ function renderDrafts(){
   $('draftState').textContent = !files.length ? 'No drafts uploaded: the Taxes formula in Settings > Payroll is used for this month alone.'
     : `${files.length} draft${files.length === 1 ? '' : 's'} uploaded, ${used.length} used for ${MONTHS_EN[month - 1]}` + (state.drafts.use ? '.' : ' (switched off: the Taxes formula is used).');
   const t = $('tblDrafts'); t.replaceChildren();
-  if (!files.length) return;
+  if (!files.length){ $('draftPeople').hidden = true; return; }
   const hr = el('tr');
   ['File', 'Draft', 'Month', 'Employees', 'Used', ''].forEach(h => hr.appendChild(el('th', null, h)));
   const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
@@ -983,6 +986,45 @@ function renderDrafts(){
     tb.appendChild(tr);
   });
   t.appendChild(tb);
+  renderDraftPeople();
+}
+
+/* Everyone in the drafts used, with how many drafts each has and whether
+   they are in this month's payroll (matched by ID No., S.I. No., then code). */
+function renderDraftPeople(){
+  const list = TD.summary(draftIndex);
+  const box = $('draftPeople');
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const inPayroll = new Set(state.rows.map(x => x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si)).filter(Boolean));
+  const matched = list.filter(x => inPayroll.has(x.person)).length;
+  $('draftPeopleCount').textContent = `${list.length} employees` + (state.rows.length ? `, ${matched} in this month’s payroll` : '');
+  const t = $('tblDraftPeople'); t.replaceChildren();
+  const hr = el('tr');
+  ['#', 'Code', 'Name', 'ID No.', 'S.I. No.', 'Monthly drafts', 'Additional drafts', 'Months', 'Net income in drafts', 'In payroll'].forEach(h => hr.appendChild(el('th', null, h)));
+  const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody');
+  list.slice().sort((a, b) => (Number(a.code) || 0) - (Number(b.code) || 0)).forEach((x, i) => {
+    const tr = el('tr');
+    tr.appendChild(el('td', 'n', String(i + 1)));
+    tr.appendChild(el('td', null, x.code));
+    const nm = el('td', 'ar-cell', x.name); nm.dir = 'rtl'; tr.appendChild(nm);
+    tr.appendChild(el('td', null, x.nationalId));
+    tr.appendChild(el('td', null, x.siNo));
+    tr.appendChild(el('td', 'n', String(x.monthly)));
+    tr.appendChild(el('td', 'n', String(x.additional)));
+    tr.appendChild(el('td', null, x.months.map(m => String(m).padStart(2, '0')).join(', ')));
+    tr.appendChild(el('td', 'n', money(x.net)));
+    tr.appendChild(el('td', inPayroll.has(x.person) ? null : 'off', !state.rows.length ? '' : inPayroll.has(x.person) ? 'Yes' : 'No'));
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  const tf = el('tfoot'), fr = el('tr');
+  fr.append(el('td', null, ''), el('td', 'n', String(list.length)), el('td', null, 'employees'),
+    el('td', null, ''), el('td', null, ''),
+    el('td', 'n', String(list.reduce((s, x) => s + x.monthly, 0))), el('td', 'n', String(list.reduce((s, x) => s + x.additional, 0))),
+    el('td', null, ''), el('td', 'n', money(list.reduce((s, x) => s + x.net, 0))), el('td', null, ''));
+  tf.appendChild(fr); t.appendChild(tf);
 }
 
 /* ---------- screen ---------- */
