@@ -48,9 +48,9 @@ async function fetchAllChanges(range) {
  * Export the change log.
  *
  * The log records who changed what, when, and what it was before --
- * written by a database trigger on attendance, adjustments, employees
- * and the settings themselves, so it cannot be edited from here or
- * anywhere else in the app. This card only reads it out.
+ * written by a database trigger on every table (new tables get it the
+ * moment they are made), plus structure changes, accounts and sign-ins,
+ * so it cannot be edited from here or anywhere else in the app. This card only reads it out.
  *
  * It is deliberately an export rather than a table on screen. The
  * question people bring to a change log is "what happened to this
@@ -81,12 +81,13 @@ export default function ChangeLogCard() {
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
       downloadText(sql, `ienergy-database-${stamp}.sql`)
       setNotice(
-        `Exported the whole database: ${tables} tables, ${rows.toLocaleString()} rows, with ` +
-          'functions, policies and sign-ins. Restore steps are at the top of the file. ' +
+        `Backed up the whole database: ${tables} tables, ${rows.toLocaleString()} rows, with ` +
+          'functions, policies, sign-ins and the change log. Restore steps are at the top of the file; ' +
+          'its last step checks every table came back complete. ' +
           'It holds salaries, national IDs and password hashes, so keep it private.',
       )
     } catch (e) {
-      setError(`Database export failed: ${e.message ?? String(e)}`)
+      setError(`Database backup failed: ${e.message ?? String(e)}`)
     } finally {
       setDbBusy(null)
     }
@@ -143,7 +144,7 @@ export default function ChangeLogCard() {
     <Card>
       <CardHeader
         title="Change log"
-        subtitle="Who changed what, when, and what it was before. Recorded by the database on attendance, adjustments, employee records, company holidays and these settings, plus personnel files replaced, sign-ins and password changes."
+        subtitle="Who changed what, when, and what it was before. Recorded by the database on every table: attendance, adjustments, employee records, holidays, every Settings list (sites, departments, statuses, roles, page access, payroll and bank forms lists…), plus changes to the database structure, accounts created or deleted, sign-ins, password changes, personnel files replaced and full database backups."
       />
       <div className="grid gap-4 p-5 sm:grid-cols-[repeat(2,minmax(0,160px))_auto] sm:items-end">
         <Field label="From">
@@ -171,9 +172,9 @@ export default function ChangeLogCard() {
               variant="secondary"
               onClick={exportDatabase}
               disabled={busy || Boolean(dbBusy)}
-              title="Every table with its records, plus functions, views, triggers, RLS policies, grants and sign-ins, as one .sql file that rebuilds the database in a new Supabase project."
+              title="Every table with its records, plus functions, views, triggers, RLS policies, grants, sign-ins and the change log, as one .sql file that rebuilds the database in a new Supabase project."
             >
-              {dbBusy ? 'Exporting database…' : 'Export full database (SQL)'}
+              {dbBusy ? 'Backing up database…' : 'Back up full database (SQL)'}
             </Button>
           )}
         </div>

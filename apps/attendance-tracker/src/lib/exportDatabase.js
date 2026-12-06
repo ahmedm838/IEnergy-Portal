@@ -27,8 +27,10 @@ function header({ exportedAt, postgres, tables, totalRows }) {
     '--   Every table in the public schema with all its rows, the columns,',
     '--   defaults, keys and checks, every function, view and trigger, row',
     '--   level security, every policy, the API grants, comments, sequence',
-    '--   positions, and the sign-ins (auth.users / auth.identities, with',
-    '--   password hashes, so people keep their passwords).',
+    '--   positions, the sign-ins (auth.users / auth.identities, with',
+    '--   password hashes, so people keep their passwords), the storage',
+    '--   bucket settings, the whole change log, and the change log\'s own',
+    '--   triggers, so the restored database keeps recording everything.',
     '--',
     '-- WHAT IS NOT',
     '--   Personnel files (they live on the cPanel host), Edge Function code',
@@ -45,7 +47,9 @@ function header({ exportedAt, postgres, tables, totalRows }) {
     '--   3. Point the app at the new project: VITE_SUPABASE_URL and',
     '--      VITE_SUPABASE_ANON_KEY in the GitHub secrets, then redeploy.',
     '--   Warnings marked "Not restored" are listed at the end of each',
-    '--   section; anything else means it went in as it was.',
+    '--   section; anything else means it went in as it was. The last',
+    '--   step counts every table against this backup and reports',
+    '--   "Restore check passed" when nothing is missing.',
     '--',
     '-- This file holds national IDs, salaries and password hashes. Keep it',
     '-- somewhere only you can open.',
@@ -62,6 +66,40 @@ function section(title) {
   return `\n${line}\n-- ${title}\n${line}\n`
 }
 
+const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`
+
+/**
+ * A last step that counts the rows in every restored table against the
+ * numbers exported, so a restore that went in short says so at the end
+ * instead of being found out later. Sign-ins and bucket settings may
+ * already exist in a new project, so for those "at least" is enough.
+ */
+export function checkBlock(counts, totalRows) {
+  const lines = counts.map(({ schema, table, rows }) => {
+    const rel = `${quoteIdent(schema)}.${quoteIdent(table)}`
+    const op = schema === 'public' ? '<>' : '<'
+    return (
+      `  select count(*) into n from ${rel};\n` +
+      `  if n ${op} ${rows} then raise warning 'Row count off for ${schema}.${table}: exported ${rows}, restored %', n; bad := bad + 1; end if;`
+    )
+  })
+  return [
+    'set client_min_messages = notice;',
+    'do $ienergy_check$',
+    'declare',
+    '  n bigint;',
+    '  bad int := 0;',
+    'begin',
+    ...lines,
+    '  if bad = 0 then',
+    `    raise notice 'Restore check passed: ${counts.length} tables, ${totalRows} rows, all present.';`,
+    '  else',
+    "    raise warning 'Restore check: % table(s) do not match the backup -- see the warnings above.', bad;",
+    '  end if;',
+    'end $ienergy_check$;',
+  ].join('\n')
+}
+
 /**
  * @param {(name: string, args?: object) => Promise<any>} rpc
  * @param {(message: string) => void} [onProgress]
@@ -73,6 +111,7 @@ export async function buildDatabaseScript(rpc, onProgress = () => {}) {
   const tables = (await rpc('export_database_tables')) ?? []
 
   const data = []
+  const counts = []
   let totalRows = 0
   for (const [index, t] of tables.entries()) {
     const label = `${t.table_schema}.${t.table_name}`
@@ -92,6 +131,7 @@ export async function buildDatabaseScript(rpc, onProgress = () => {}) {
       if (page.rows < PAGE_SIZE) break
     }
     totalRows += rows
+    counts.push({ schema: t.table_schema, table: t.table_name, rows })
     data.push(`-- ${label}: ${rows} row${rows === 1 ? '' : 's'}`)
   }
 
@@ -110,6 +150,8 @@ export async function buildDatabaseScript(rpc, onProgress = () => {}) {
     data.join('\n\n'),
     section(`4. Foreign keys, indexes, triggers, RLS, policies, grants (${schema.post_count} statements)`),
     schema.post,
+    section('5. Check: every table holds as many rows as were exported'),
+    checkBlock(counts, totalRows),
     '',
     "notify pgrst, 'reload schema';",
     '',

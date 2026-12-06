@@ -59,3 +59,13 @@ test('a failed call stops the export instead of writing a partial file', async (
   }
   await assert.rejects(buildDatabaseScript(rpc), /super admin/)
 })
+
+test('ends with a row-count check of every table', async () => {
+  const { rpc } = fakeRpc([['auth', 'users', 3], ['public', 'si_codes', 7]])
+  const { sql } = await buildDatabaseScript(rpc)
+  assert.ok(sql.indexOf('-- POST') < sql.indexOf('do $ienergy_check$'))
+  assert.match(sql, /select count\(\*\) into n from "public"\."si_codes";\n  if n <> 7 then/)
+  // Sign-ins may already exist in a new project: at least, not exactly.
+  assert.match(sql, /from "auth"\."users";\n  if n < 3 then/)
+  assert.match(sql, /Restore check passed: 2 tables, 10 rows/)
+})
