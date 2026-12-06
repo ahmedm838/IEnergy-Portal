@@ -1010,17 +1010,18 @@ function renderDrafts(){
   ['File', 'Draft', 'Month', 'Employees', 'Used', ''].forEach(h => hr.appendChild(el('th', null, h)));
   const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
   const tb = el('tbody');
-  const lastBasic = new Map();
-  files.forEach(f => { if (f.kind === 'basic') lastBasic.set(f.month, f); });
+  const firstBasic = new Map();
+  files.forEach(f => { if (f.kind === 'basic' && !firstBasic.has(f.month)) firstBasic.set(f.month, f); });
   files.forEach(f => {
     const u = TD.usage(f, month);
-    const replaced = u.used && f.kind === 'basic' && lastBasic.get(f.month) !== f;
+    const extra = f.kind === 'basic' && firstBasic.get(f.month) !== f;
     const tr = el('tr');
     tr.appendChild(el('td', null, f.name));
     tr.appendChild(el('td', null, TD.label(f)));
     tr.appendChild(el('td', null, MONTHS_EN[f.month - 1]));
     tr.appendChild(el('td', 'n', String(f.rows.length)));
-    tr.appendChild(el('td', u.used && !replaced ? null : 'off', replaced ? 'No — another monthly draft for the same month was uploaded later' : u.used ? 'Yes' : 'No — ' + u.why.toLowerCase()));
+    tr.appendChild(el('td', u.used ? null : 'off', !u.used ? 'No — ' + u.why.toLowerCase()
+      : extra ? 'Yes — with the other monthly draft for this month (adds its income, not days)' : 'Yes'));
     const td = el('td'), rm = el('button', 'rm', '×');
     rm.type = 'button'; rm.title = 'Remove ' + f.name; rm.setAttribute('aria-label', 'Remove ' + f.name);
     rm.addEventListener('click', () => { state.drafts.files = state.drafts.files.filter(x => x !== f); refresh(); });

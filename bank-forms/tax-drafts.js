@@ -57,7 +57,8 @@ function parseName(fileName){
     const month = Number(m[1]);
     return month >= 1 && month <= 12 ? { kind: 'add', month, seq: m[2] ? Number(m[2]) : 0 } : null;
   }
-  m = /^(\d{1,2})(?!\d)(?:\s*[-_.]\s*(\d{1,2})(?!\d))?/.exec(base);
+  m = /^(\d{1,2})(?!\d)(?:\s*[-_.(]\s*(\d{1,2})(?!\d)|\s+(\d{1,2})(?![\d]))?/.exec(base);
+  if (m && m[2] == null && m[3] != null) m[2] = m[3];
   if (!m) return null;
   const month = Number(m[1]);
   if (month < 1 || month > 12) return null;
@@ -257,22 +258,22 @@ function usage(file, month){
 }
 
 /* Every employee's earlier drafts, in filing order, for a payroll month.
-   A month with two basic drafts keeps the one uploaded last.
+   Every uploaded draft is used. When a month has more than one monthly
+   draft, the first (in file-name order) is that month's monthly draft for
+   each employee and gives the days worked; the others add their income the
+   way an additional draft does.
    A person is the same person across drafts, and is matched to the payroll,
    by ID No. (EI025) first, then S.I. No. (EI075), and only then by code. */
 function buildIndex(files, month, settings){
   const pct = Number(settings.empRatePct) || 0;
   const used = files.filter(f => usage(f, month).used);
-  const lastBasic = new Map();
-  used.forEach(f => { if (f.kind === 'basic') lastBasic.set(f.month, f); });
-  const ordered = used.filter(f => f.kind === 'add' || lastBasic.get(f.month) === f)
-    .slice().sort(fileOrder);
+  const ordered = used.slice().sort(fileOrder);
   const people = [], byId = new Map(), bySi = new Map(), byCode = new Map();
   const lookup = (id, si, code) => (id && byId.get(id)) || (si && bySi.get(si)) || (code && byCode.get(code)) || null;
   for (const f of ordered){
     for (const r of f.rows){
       let p = lookup(r.nationalId, r.siNo, r.code);
-      if (!p){ p = { code: '', name: '', nationalId: '', siNo: '', steps: [] }; people.push(p); }
+      if (!p){ p = { code: '', name: '', nationalId: '', siNo: '', steps: [], basicMonths: new Set() }; people.push(p); }
       // fill in what this draft adds, and index the person by it
       if (r.nationalId && !p.nationalId) p.nationalId = r.nationalId;
       if (r.siNo && !p.siNo) p.siNo = r.siNo;
@@ -281,10 +282,12 @@ function buildIndex(files, month, settings){
       if (p.nationalId && !byId.has(p.nationalId)) byId.set(p.nationalId, p);
       if (p.siNo && !bySi.has(p.siNo)) bySi.set(p.siNo, p);
       if (p.code && !byCode.has(p.code)) byCode.set(p.code, p);
-      const basic = f.kind === 'basic';
+      // a second monthly draft for the same month counts like an additional one
+      const basic = f.kind === 'basic' && !p.basicMonths.has(f.month);
+      if (basic) p.basicMonths.add(f.month);
       const si = r.siShare != null ? r.siShare : (basic && r.insured ? r.siWage * pct / 100 : 0);
       p.steps.push({
-        month: f.month, kind: f.kind, file: f.name,
+        month: f.month, kind: basic ? 'basic' : 'add', file: f.name,
         net: r.gross - si - r.health - r.exempt,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
         tax: r.tax, taxToDate: r.taxToDate,
