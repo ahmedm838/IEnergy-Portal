@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script src="workspace.js?v=101"></script>
+<script src="workspace.js?v=104"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payroll Transfer</title>
 <meta name="description" content="Builds the payroll sheet, the bank transfer sheet and the debit order from the portal and the month's basic salaries.">
-<link rel="icon" type="image/png" href="favicon.png?v=101">
-<link rel="stylesheet" href="styles.css?v=103">
+<link rel="icon" type="image/png" href="favicon.png?v=104">
+<link rel="stylesheet" href="styles.css?v=104">
 </head>
 <body class="sheetpage payrollpage">
 <header>
-  <img class="page-bar-logo" src="assets/logo-mark.png?v=101" alt="iEnergy">
+  <img class="page-bar-logo" src="assets/logo-mark.png?v=104" alt="iEnergy">
   <a class="back" href="forms.html" title="All forms">&#8592;</a>
   <div class="brand">
     <div class="title">Payroll Transfer</div>
@@ -47,7 +47,7 @@
     <label class="drop wide" id="dropDrafts">
       <input type="file" id="fileDrafts" accept=".csv,.xlsx,.xls" multiple hidden>
       <b>Monthly and additional payroll taxes drafts</b>
-      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and additional drafts <i>add 01</i>, <i>add 02</i> &hellip; This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their END705 or TC530 when the file has it). Columns are read by the form&rsquo;s codes or, when a file has none, by its Arabic column titles. The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
+      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and each additional draft for the month with its number after a dash &mdash; <i>01-1</i> is January&rsquo;s first additional draft, <i>01-2</i> its second, <i>02-1</i> February&rsquo;s first &hellip; Additional drafts of this month and earlier months all count, in their number&rsquo;s order. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their END705 or TC530 when the file has it). Columns are read by the form&rsquo;s codes or, when a file has none, by its Arabic column titles. The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
       <span id="draftState" role="status"></span>
     </label>
     <div class="masterTools" hidden id="draftTools">
@@ -132,17 +132,17 @@
 <iframe id="printFrame" title="print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
-<script src="gate.js?v=101"></script>
-<script src="repo-store.js?v=101"></script>
-<script src="data-lists.js?v=101"></script>
-<script src="forms/abk-payroll-transfer.js?v=101"></script>
-<script src="ar-words.js?v=101"></script>
+<script src="gate.js?v=104"></script>
+<script src="repo-store.js?v=104"></script>
+<script src="data-lists.js?v=104"></script>
+<script src="forms/abk-payroll-transfer.js?v=104"></script>
+<script src="ar-words.js?v=104"></script>
 <script src="../payroll-formulas.js?v=7"></script>
-<script src="payroll-calc.js?v=101"></script>
-<script src="tax-drafts.js?v=101"></script>
-<script src="table-tools.js?v=101"></script>
+<script src="payroll-calc.js?v=104"></script>
+<script src="tax-drafts.js?v=104"></script>
+<script src="table-tools.js?v=104"></script>
 <script src="../payslip-template.js?v=1"></script>
-<script src="payroll-sheet.js?v=103"></script>
+<script src="payroll-sheet.js?v=104"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>

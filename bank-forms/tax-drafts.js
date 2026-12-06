@@ -4,9 +4,14 @@
    الخاص): the CSV this page exports, or the Excel form with the Arabic titles
    row above the coded header row. Each file is named for its month:
      01, 02 ... 12            the month's basic payroll (الصرفية الأساسية)
-     add 01, add 02 ...       an additional payroll in that month (الصرفية الإضافية)
-   (anything after the number is ignored, so "add 03 bonus.csv" is read as an
-   additional draft for March).
+     01-1, 01-2 ... 12-1 ...  an additional payroll in that month (الصرفية الإضافية):
+                              "01-1" is January's first additional draft,
+                              "01-2" its second, and so on
+     add 01, add 02 ...       also read as an additional draft (older naming)
+   (anything after that is ignored, so "03-1 bonus.csv" is read as March's
+   first additional draft and "01 2026.csv" as January's monthly draft).
+   Additional drafts count in their number's order, after the month's
+   monthly draft.
 
    The salary tax is worked out the way the Tax Authority's payroll system
    does it: cumulatively from the start of the year, by days.
@@ -43,15 +48,30 @@ const digitsOf = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧
 const codeKey = v => { const s = digitsOf(v); return s ? String(Number(s)) : String(v ?? '').trim(); };
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/* "01", "1", "add 01", "Add_1", "ADD-03 bonus" ... */
+/* "01", "1", "01-1", "01_2", "1 - 3 bonus", "add 01", "ADD-03 bonus" ...
+   kind 'basic' or 'add'; seq orders a month's additional drafts (01-1 is 1). */
 function parseName(fileName){
   const base = String(fileName || '').replace(/\.[^.]+$/, '').trim();
-  const m = /^(add)?[\s._-]*(\d{1,2})(?!\d)/i.exec(base);
+  let m = /^add[\s._-]*(\d{1,2})(?!\d)(?:[\s._-]+(\d{1,2})(?!\d))?/i.exec(base);
+  if (m){
+    const month = Number(m[1]);
+    return month >= 1 && month <= 12 ? { kind: 'add', month, seq: m[2] ? Number(m[2]) : 0 } : null;
+  }
+  m = /^(\d{1,2})(?!\d)(?:\s*[-_.]\s*(\d{1,2})(?!\d))?/.exec(base);
   if (!m) return null;
-  const month = Number(m[2]);
+  const month = Number(m[1]);
   if (month < 1 || month > 12) return null;
-  return { kind: m[1] ? 'add' : 'basic', month };
+  if (m[2] != null && Number(m[2]) >= 1) return { kind: 'add', month, seq: Number(m[2]) };
+  return { kind: 'basic', month, seq: 0 };
 }
+
+/* A draft's name in words: "Monthly" or "Additional 2". */
+const label = f => f.kind === 'add' ? 'Additional' + (f.seq ? ' ' + f.seq : '') : 'Monthly';
+
+/* Filing order: by month, the monthly draft first, then the additional
+   drafts by their number (01-1, 01-2 ...), then by name. */
+const fileOrder = (a, b) => (a.month - b.month) || ((a.kind === 'add') - (b.kind === 'add'))
+  || ((a.seq || 0) - (b.seq || 0)) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true });
 
 const TITLES = {
   EI005: "مسلسل",
@@ -246,9 +266,7 @@ function buildIndex(files, month, settings){
   const lastBasic = new Map();
   used.forEach(f => { if (f.kind === 'basic') lastBasic.set(f.month, f); });
   const ordered = used.filter(f => f.kind === 'add' || lastBasic.get(f.month) === f)
-    .map((f, i) => ({ f, i }))
-    .sort((a, b) => (a.f.month - b.f.month) || ((a.f.kind === 'add') - (b.f.kind === 'add')) || (a.i - b.i))
-    .map(x => x.f);
+    .slice().sort(fileOrder);
   const people = [], byId = new Map(), bySi = new Map(), byCode = new Map();
   const lookup = (id, si, code) => (id && byId.get(id)) || (si && bySi.get(si)) || (code && byCode.get(code)) || null;
   for (const f of ordered){
@@ -333,5 +351,5 @@ function monthTax(hist, taxable, month, days, settings){
   };
 }
 
-return { parseName, readDraft, usage, buildIndex, find, summary, monthTax };
+return { parseName, label, fileOrder, readDraft, usage, buildIndex, find, summary, monthTax };
 })();

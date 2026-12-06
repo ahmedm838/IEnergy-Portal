@@ -20,7 +20,7 @@
    workspace's memory; nothing is saved.
 
    Payroll taxes drafts already filed this year (01 ... 12 for the monthly
-   drafts, add 01 ... for additional ones) can be uploaded too. The month's
+   drafts, 01-1, 01-2 ... for additional ones) can be uploaded too. The month's
    salary tax is then worked out year to date from them (tax-drafts.js) and
    replaces the Taxes row of the payroll formulas, so net, paid, the
    transfer sheet and the taxes draft all follow it. They are held in the
@@ -31,6 +31,13 @@ const state = window.BankFormsMemory.payrollTransfer || (window.BankFormsMemory.
   { salaries: null, upload: null, portal: null, periodKey: '', rows: [], mismatches: [], choices: {}, debit: {} });
 if (!state.drafts) state.drafts = { files: [], use: true };
 const TD = window.TAX_DRAFTS;
+/* drafts kept from before are read again by name, so one saved as "01-1"
+   counts as January's first additional draft, not a second monthly one */
+state.drafts.files = state.drafts.files.filter(f => {
+  const named = TD.parseName(f.name);
+  if (named) Object.assign(f, named);
+  return !!named;
+}).sort(TD.fileOrder);
 
 const $ = id => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -974,7 +981,7 @@ async function takeDrafts(files){
   const added = [], failed = [];
   for (const file of files){
     const named = TD.parseName(file.name);
-    if (!named){ failed.push(`${file.name}: name it 01 to 12, or add 01 to add 12`); continue; }
+    if (!named){ failed.push(`${file.name}: name it 01 to 12 for a monthly draft, or 01-1, 01-2 … for an additional one`); continue; }
     try {
       const rows = TD.readDraft(await readBook(file));
       // the same file name again replaces the one uploaded before
@@ -983,7 +990,7 @@ async function takeDrafts(files){
       added.push(file.name);
     } catch(e){ failed.push(`${file.name}: ${e.message}`); }
   }
-  state.drafts.files.sort((a, b) => (a.month - b.month) || ((a.kind === 'add') - (b.kind === 'add')) || a.name.localeCompare(b.name));
+  state.drafts.files.sort(TD.fileOrder);
   refresh();
   if (failed.length) flash('Not read — ' + failed.join(' · '));
   else if (added.length) flash(`Read ${added.length} draft${added.length === 1 ? '' : 's'}.`);
@@ -1010,7 +1017,7 @@ function renderDrafts(){
     const replaced = u.used && f.kind === 'basic' && lastBasic.get(f.month) !== f;
     const tr = el('tr');
     tr.appendChild(el('td', null, f.name));
-    tr.appendChild(el('td', null, f.kind === 'add' ? 'Additional' : 'Monthly'));
+    tr.appendChild(el('td', null, TD.label(f)));
     tr.appendChild(el('td', null, MONTHS_EN[f.month - 1]));
     tr.appendChild(el('td', 'n', String(f.rows.length)));
     tr.appendChild(el('td', u.used && !replaced ? null : 'off', replaced ? 'No — another monthly draft for the same month was uploaded later' : u.used ? 'Yes' : 'No — ' + u.why.toLowerCase()));
