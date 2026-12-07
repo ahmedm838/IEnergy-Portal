@@ -60,10 +60,9 @@ window.PayslipTemplate = (function () {
   <div class="title"><h1>PAYSLIP</h1><p>${esc(period.label)} &middot; ${esc(dmy(period.from))} to ${esc(dmy(period.to))}</p></div>
 </header>
 <section class="info">${info}</section>
-<div class="siwage"><span>S.I. wage (EGP)</span><span class="num">${money(p.insurableBase)}</span></div>
 <section class="cols">
-  <div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
-  <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
+  <div><div class="siwage"><span>S.I. wage (EGP)</span><span class="num">${money(p.insurableBase)}</span></div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
+  <div><div class="siwage ghost" aria-hidden="true"><span>&nbsp;</span></div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
 </section>
 <div class="sign"><div>Prepared by .........................</div><div>Employee signature .........................</div></div>
 </article>`;
@@ -91,6 +90,7 @@ window.PayslipTemplate = (function () {
   .info-item strong { display: block; font-size: 8.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .siwage { display: flex; justify-content: space-between; font-size: 8.8px; font-weight: 700; margin: 0 0 4px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
+  .siwage.ghost { visibility: hidden; }
   h2 { font-size: 8.8px; margin: 0 0 2px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 1.1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
