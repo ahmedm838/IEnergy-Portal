@@ -1039,7 +1039,7 @@ let draftPeopleRows = [];
 const DRAFT_PEOPLE_COLS = [
   ['#', 'n'], ['Code', null], ['Name', 'ar-cell'], ['ID No.', null], ['S.I. No.', null],
   ['Monthly drafts', 'n'], ['Additional drafts', 'n'], ['Months', null],
-  ['Total earnings', 'n'], ['Total annual taxable salary', 'n'], ['Calculated tax', 'n'], ['Total paid taxes', 'n'], ['Total paid martyrs fund', 'n'], ['In payroll', null],
+  ['Total earnings', 'n'], ['Total annual taxable salary', 'n'], ['Total paid taxes', 'n'], ['Monthly taxes', 'n'], ['Total paid martyrs fund', 'n'], ['In payroll', null],
 ];
 function renderDraftPeople(){
   const list = TD.summary(draftIndex, settings);
@@ -1048,7 +1048,14 @@ function renderDraftPeople(){
   $('btnExportDraftPeople').disabled = !list.length;
   draftPeopleRows = [];
   if (!list.length) return;
-  const inPayroll = new Set(state.rows.map(x => x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si)).filter(Boolean));
+  // this month's salary tax in the payroll, by the person it matches in the drafts
+  const monthTaxOf = new Map();
+  state.rows.forEach(x => {
+    const p = x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si);
+    if (p) monthTaxOf.set(p, (monthTaxOf.get(p) || 0) + (Number(x.r && x.r.taxes) || 0));
+  });
+  const inPayroll = new Set(monthTaxOf.keys());
+  list.forEach(x => { x.monthTax = monthTaxOf.has(x.person) ? monthTaxOf.get(x.person) : null; });
   const matched = list.filter(x => inPayroll.has(x.person)).length;
   $('draftPeopleCount').textContent = `${list.length} employees` + (state.rows.length ? `, ${matched} in this month’s payroll` : '');
   const t = $('tblDraftPeople'); t.replaceChildren();
@@ -1059,7 +1066,7 @@ function renderDraftPeople(){
   list.slice().sort((a, b) => (Number(a.code) || 0) - (Number(b.code) || 0)).forEach((x, i) => {
     const payroll = !state.rows.length ? '' : inPayroll.has(x.person) ? 'Yes' : 'No';
     draftPeopleRows.push([i + 1, x.code, x.name, x.nationalId, x.siNo, x.monthly, x.additional,
-      x.months.map(m => String(m).padStart(2, '0')).join(', '), x.gross, x.net, x.taxCalc, x.taxPaid, x.martyrs, payroll]);
+      x.months.map(m => String(m).padStart(2, '0')).join(', '), x.gross, x.net, x.taxPaid, x.monthTax == null ? '' : x.monthTax, x.martyrs, payroll]);
     const tr = el('tr');
     tr.appendChild(el('td', 'n', String(i + 1)));
     tr.appendChild(el('td', null, x.code));
@@ -1071,10 +1078,8 @@ function renderDraftPeople(){
     tr.appendChild(el('td', null, x.months.map(m => String(m).padStart(2, '0')).join(', ')));
     tr.appendChild(el('td', 'n', money(x.gross)));
     tr.appendChild(el('td', 'n', money(x.net)));
-    const calc = el('td', 'n', money(x.taxCalc));
-    calc.title = `Annual taxable amount ${money(x.base)} after the personal exemption, rounded down to 10 pounds`;
-    tr.appendChild(calc);
     tr.appendChild(el('td', 'n', money(x.taxPaid)));
+    tr.appendChild(el('td', 'n', x.monthTax == null ? '' : money(x.monthTax)));
     tr.appendChild(el('td', 'n', money(x.martyrs)));
     tr.appendChild(el('td', inPayroll.has(x.person) ? null : 'off', payroll));
     tb.appendChild(tr);
@@ -1085,7 +1090,7 @@ function renderDraftPeople(){
   fr.append(el('td', null, ''), el('td', 'n', String(list.length)), el('td', null, 'employees'),
     el('td', null, ''), el('td', null, ''),
     el('td', 'n', String(sum('monthly'))), el('td', 'n', String(sum('additional'))),
-    el('td', null, ''), el('td', 'n', money(sum('gross'))), el('td', 'n', money(sum('net'))), el('td', 'n', money(sum('taxCalc'))), el('td', 'n', money(sum('taxPaid'))), el('td', 'n', money(sum('martyrs'))),
+    el('td', null, ''), el('td', 'n', money(sum('gross'))), el('td', 'n', money(sum('net'))), el('td', 'n', money(sum('taxPaid'))), el('td', 'n', money(list.reduce((t, x) => t + (x.monthTax || 0), 0))), el('td', 'n', money(sum('martyrs'))),
     el('td', null, ''));
   tf.appendChild(fr); t.appendChild(tf);
   window.TableTools.apply(t);
