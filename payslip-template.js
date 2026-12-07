@@ -60,11 +60,12 @@ window.PayslipTemplate = (function () {
   <div class="title"><h1>PAYSLIP</h1><p>${esc(period.label)} &middot; ${esc(dmy(period.from))} to ${esc(dmy(period.to))}</p></div>
 </header>
 <section class="info">${info}</section>
+<div class="siwage"><span>S.I. wage (EGP)</span><span class="num">${money(p.insurableBase)}</span></div>
 <section class="cols">
   <div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
   <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
 </section>
-<div class="sign"><div>Prepared by</div><div>Employee signature</div></div>
+<div class="sign"><div>Prepared by .........................</div><div>Employee signature .........................</div></div>
 </article>`;
   }
 
@@ -89,13 +90,14 @@ window.PayslipTemplate = (function () {
   .info-item span { display: block; color: #555; font-size: 7px; text-transform: uppercase; letter-spacing: .3px; }
   .info-item strong { display: block; font-size: 8.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .siwage { display: flex; justify-content: space-between; font-size: 8.8px; font-weight: 700; margin: 0 0 4px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
   h2 { font-size: 8.8px; margin: 0 0 2px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 1.1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
   .sign { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-  .sign div { margin-top: 12px; border-top: 1px solid #111; padding-top: 2px; text-align: center; color: #333; }
+  .sign div { margin-top: 12px; padding-top: 2px; text-align: left; color: #333; }
   @media screen { body { background: #888; } .page { width: 200mm; margin: 6mm auto; background: #fff; } }
 `;
 

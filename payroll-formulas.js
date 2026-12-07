@@ -105,6 +105,7 @@
     { key: 'penalties_latency_days', label: 'Penalties and latency (days)', calc: 'penalty_days + late_deducted_hours / 8' },
     { key: 'penalties_latency', label: 'Penalties and latency', calc: 'penalties_latency_days * day_value', tax_col: 'NAD650' },
     { key: 'other_deductions', label: 'Other deductions', calc: 'medical_insurance', tax_col: 'NAD660' },
+    { key: 'advance_deduction', label: 'Salary advance deducted', calc: 'salary_advance', tax_col: 'NAD640' },
     // Not rounded here: the Payroll transfer's transfer sheet rounds the
     // amount it pays up to the whole pound.
     { key: 'paid', label: 'Paid salary', calc: 'net - payroll_deductions - penalties_latency - salary_advance - other_deductions' },
