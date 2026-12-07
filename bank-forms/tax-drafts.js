@@ -292,7 +292,7 @@ function buildIndex(files, month, settings){
         month: f.month, kind: basic ? 'basic' : 'add', file: f.name,
         net: r.gross - si - r.health - r.exempt,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
-        tax: r.tax, taxToDate: r.taxToDate, martyrs: r.martyrs || 0,
+        tax: r.tax, taxToDate: r.taxToDate, martyrs: r.martyrs || 0, gross: r.gross || 0,
       });
     }
   }
@@ -309,6 +309,10 @@ function find(index, code, nationalId, siNo){
 /* Who is in the drafts: one line per person, for the list on the page.
    taxable  the year's taxable salary in the drafts (gross − employee S.I.
             − exemptions and funds), before the personal exemption
+   gross    the year's total earnings in the drafts
+   taxCalc  the tax due to date worked out from the annual taxable amount
+            (taxable annualised by the days, less the personal exemption,
+            rounded down to 10 pounds, then taxed for the days worked)
    taxPaid  the tax the drafts count as paid, worked out the same way as
             monthTax does for the earlier drafts
    martyrs  the martyrs' fund in the drafts */
@@ -320,7 +324,13 @@ function summary(index, settings){
     additional: p.steps.filter(s => s.kind === 'add').length,
     months: [...new Set(p.steps.map(s => s.month))].sort((a, b) => a - b),
     net: round2(p.steps.reduce((t, s) => t + s.net, 0)),
-    taxPaid: settings ? round2(taxCounted(p, settings).counted) : 0,
+    gross: round2(p.steps.reduce((t, s) => t + (s.gross || 0), 0)),
+    ...(() => {
+      if (!settings) return { taxPaid: 0, taxCalc: 0, base: 0 };
+      const st = taxCounted(p, settings);
+      const due = st.due(Math.max(0, ...p.steps.map(s => s.month)));
+      return { taxPaid: round2(st.counted), taxCalc: round2(due.tax), base: round2(due.base) };
+    })(),
     martyrs: round2(p.steps.reduce((t, s) => t + (s.martyrs || 0), 0)),
   }));
 }
