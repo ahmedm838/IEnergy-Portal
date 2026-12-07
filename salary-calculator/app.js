@@ -230,10 +230,10 @@ function clearResults() {
  *   Taxable            = Gross - Employee S.I. share
  *   Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
- *   Net                = Gross - Employee S.I. - Taxes - Other funds - Payroll deductions
+ *   Net                = Gross - Employee S.I. - Taxes - Other funds
  *   Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
  *   Other deductions   = Medical insurance
- *   Paid               = Net - Penalties and latency - Salary advance - Other deductions
+ *   Paid               = Net - Payroll deductions - Penalties and latency - Salary advance - Other deductions
  */
 let PAYROLL_FORMULAS = window.PayrollFormulas.compile(null);
 let payrollFormulasNote = "";

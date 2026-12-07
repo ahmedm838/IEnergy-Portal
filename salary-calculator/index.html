@@ -209,7 +209,7 @@
   <div class="kpi">
     <div class="label">Net salary</div>
     <div class="value" id="netMonthly">—</div>
-    <small class="hint formula" data-formula="net">Gross − Employee S.I. share − Taxes − Other funds − Total payroll deductions</small>
+    <small class="hint formula" data-formula="net">Gross − Employee S.I. share − Taxes − Other funds</small>
   </div>
   <div class="kpi">
     <div class="label">Total payroll deductions</div>
@@ -229,7 +229,7 @@
   <div class="kpi net">
     <div class="label">Paid salary</div>
     <div class="value" id="paidMonthly">—</div>
-    <small class="hint formula" data-formula="paid">Net − Penalties and latency − Salary advance − Other deductions</small>
+    <small class="hint formula" data-formula="paid">Net − Total payroll deductions − Penalties and latency − Salary advance − Other deductions</small>
   </div>
 </div>
 
@@ -313,7 +313,7 @@
     </div>
   </main>
 
-  <script src="../payroll-formulas.js?v=8"></script>
+  <script src="../payroll-formulas.js?v=9"></script>
   <script src="app.js?v=20261205_2"></script>
   <script src="../auth.js?v=21"></script>
   <script>
