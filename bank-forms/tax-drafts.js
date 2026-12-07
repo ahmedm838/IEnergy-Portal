@@ -243,6 +243,8 @@ function readDraft(wb){
       // END705: tax worked out for the period; TC530: total tax due to date
       tax: blank(cell(r, 'END705')) ? null : num(cell(r, 'END705')),
       taxToDate: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')),
+      // the employee's martyrs' fund deduction (NAD610), else the company's contribution line (CLD815)
+      martyrs: blank(cell(r, 'NAD610')) ? num(cell(r, 'CLD815')) : num(cell(r, 'NAD610')),
     });
   }
   if (!out.length) throw new Error('no employee rows were found under the coded header row');
@@ -290,7 +292,7 @@ function buildIndex(files, month, settings){
         month: f.month, kind: basic ? 'basic' : 'add', file: f.name,
         net: r.gross - si - r.health - r.exempt,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
-        tax: r.tax, taxToDate: r.taxToDate,
+        tax: r.tax, taxToDate: r.taxToDate, martyrs: r.martyrs || 0,
       });
     }
   }
@@ -304,8 +306,13 @@ function find(index, code, nationalId, siNo){
   return (id && index.byId.get(id)) || (si && index.bySi.get(si)) || (c && index.byCode.get(c)) || null;
 }
 
-/* Who is in the drafts: one line per person, for the list on the page. */
-function summary(index){
+/* Who is in the drafts: one line per person, for the list on the page.
+   taxable  the year's taxable salary in the drafts (gross − employee S.I.
+            − exemptions and funds), before the personal exemption
+   taxPaid  the tax the drafts count as paid, worked out the same way as
+            monthTax does for the earlier drafts
+   martyrs  the martyrs' fund in the drafts */
+function summary(index, settings){
   if (!index) return [];
   return index.people.map(p => ({
     person: p, code: p.code, name: p.name, nationalId: p.nationalId, siNo: p.siNo,
@@ -313,6 +320,8 @@ function summary(index){
     additional: p.steps.filter(s => s.kind === 'add').length,
     months: [...new Set(p.steps.map(s => s.month))].sort((a, b) => a - b),
     net: round2(p.steps.reduce((t, s) => t + s.net, 0)),
+    taxPaid: settings ? round2(taxCounted(p, settings).counted) : 0,
+    martyrs: round2(p.steps.reduce((t, s) => t + (s.martyrs || 0), 0)),
   }));
 }
 
@@ -321,29 +330,37 @@ function summary(index){
      taxable       this month's taxable salary (gross − employee S.I. share)
      month, days   the payroll month and its days worked (30)
      settings      { exemption, brackets } */
-function monthTax(hist, taxable, month, days, settings){
+/* The tax counted for an employee's earlier drafts: each draft's END705,
+   or TC530 as the total to date, or else what was due to date then. */
+function taxCounted(hist, settings){
   const exemption = Number(settings.exemption) || 0;
   const annualTax = income => window.PayrollFormulas.annualTax(income, settings.brackets);
-  const dayMap = new Map();
-  let cumNet = 0, counted = 0;
-  const due = upTo => {
-    const d = [...dayMap].filter(([m]) => m <= upTo).reduce((s, [, v]) => s + v, 0) || 30;
+  const st = { dayMap: new Map(), cumNet: 0, counted: 0 };
+  st.due = upTo => {
+    const d = [...st.dayMap].filter(([m]) => m <= upTo).reduce((s, [, v]) => s + v, 0) || 30;
     // rounded down to the nearest 10 pounds, as the tax law and the Tax Authority's system do
-    const base = Math.floor(Math.max(0, cumNet * 360 / d - exemption) / 10 + 1e-9) * 10;
+    const base = Math.floor(Math.max(0, st.cumNet * 360 / d - exemption) / 10 + 1e-9) * 10;
     return { d, base, tax: annualTax(base) * d / 360 };
   };
   for (const s of (hist ? hist.steps : [])){
-    if (s.days != null) dayMap.set(s.month, s.days);
-    else if (!dayMap.has(s.month)) dayMap.set(s.month, 30);
-    cumNet += s.net;
-    const owed = due(s.month).tax;
-    if (s.tax != null) counted += s.tax;
-    else if (s.taxToDate != null) counted = s.taxToDate;
-    else counted = owed;
+    if (s.days != null) st.dayMap.set(s.month, s.days);
+    else if (!st.dayMap.has(s.month)) st.dayMap.set(s.month, 30);
+    st.cumNet += s.net;
+    const owed = st.due(s.month).tax;
+    if (s.tax != null) st.counted += s.tax;
+    else if (s.taxToDate != null) st.counted = s.taxToDate;
+    else st.counted = owed;
   }
-  const earlierNet = cumNet;
+  return st;
+}
+
+function monthTax(hist, taxable, month, days, settings){
+  const st = taxCounted(hist, settings);
+  const dayMap = st.dayMap, due = st.due, counted = st.counted;
+  const earlierNet = st.cumNet;
   dayMap.set(month, days || 30);
-  cumNet += taxable;
+  st.cumNet += taxable;
+  const cumNet = st.cumNet;
   const now = due(month);
   return {
     tax: round2(now.tax - counted),
@@ -354,5 +371,5 @@ function monthTax(hist, taxable, month, days, settings){
   };
 }
 
-return { parseName, label, fileOrder, readDraft, usage, buildIndex, find, summary, monthTax };
+return { parseName, label, fileOrder, readDraft, usage, buildIndex, find, summary, taxCounted, monthTax };
 })();

@@ -1032,22 +1032,34 @@ function renderDrafts(){
   renderDraftPeople();
 }
 
-/* Everyone in the drafts used, with how many drafts each has and whether
-   they are in this month's payroll (matched by ID No., S.I. No., then code). */
+/* Everyone in the drafts used, with how many drafts each has, their year's
+   taxable salary, tax and martyrs' fund in the drafts, and whether they are
+   in this month's payroll (matched by ID No., S.I. No., then code). */
+let draftPeopleRows = [];
+const DRAFT_PEOPLE_COLS = [
+  ['#', 'n'], ['Code', null], ['Name', 'ar-cell'], ['ID No.', null], ['S.I. No.', null],
+  ['Monthly drafts', 'n'], ['Additional drafts', 'n'], ['Months', null],
+  ['Total annual taxable salary', 'n'], ['Total paid taxes', 'n'], ['Total paid martyrs fund', 'n'], ['In payroll', null],
+];
 function renderDraftPeople(){
-  const list = TD.summary(draftIndex);
+  const list = TD.summary(draftIndex, settings);
   const box = $('draftPeople');
   box.hidden = !list.length;
+  $('btnExportDraftPeople').disabled = !list.length;
+  draftPeopleRows = [];
   if (!list.length) return;
   const inPayroll = new Set(state.rows.map(x => x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si)).filter(Boolean));
   const matched = list.filter(x => inPayroll.has(x.person)).length;
   $('draftPeopleCount').textContent = `${list.length} employees` + (state.rows.length ? `, ${matched} in this month’s payroll` : '');
   const t = $('tblDraftPeople'); t.replaceChildren();
   const hr = el('tr');
-  ['#', 'Code', 'Name', 'ID No.', 'S.I. No.', 'Monthly drafts', 'Additional drafts', 'Months', 'Net income in drafts', 'In payroll'].forEach(h => hr.appendChild(el('th', null, h)));
+  DRAFT_PEOPLE_COLS.forEach(([h]) => hr.appendChild(el('th', null, h)));
   const thead = el('thead'); thead.appendChild(hr); t.appendChild(thead);
   const tb = el('tbody');
   list.slice().sort((a, b) => (Number(a.code) || 0) - (Number(b.code) || 0)).forEach((x, i) => {
+    const payroll = !state.rows.length ? '' : inPayroll.has(x.person) ? 'Yes' : 'No';
+    draftPeopleRows.push([i + 1, x.code, x.name, x.nationalId, x.siNo, x.monthly, x.additional,
+      x.months.map(m => String(m).padStart(2, '0')).join(', '), x.net, x.taxPaid, x.martyrs, payroll]);
     const tr = el('tr');
     tr.appendChild(el('td', 'n', String(i + 1)));
     tr.appendChild(el('td', null, x.code));
@@ -1058,17 +1070,59 @@ function renderDraftPeople(){
     tr.appendChild(el('td', 'n', String(x.additional)));
     tr.appendChild(el('td', null, x.months.map(m => String(m).padStart(2, '0')).join(', ')));
     tr.appendChild(el('td', 'n', money(x.net)));
-    tr.appendChild(el('td', inPayroll.has(x.person) ? null : 'off', !state.rows.length ? '' : inPayroll.has(x.person) ? 'Yes' : 'No'));
+    tr.appendChild(el('td', 'n', money(x.taxPaid)));
+    tr.appendChild(el('td', 'n', money(x.martyrs)));
+    tr.appendChild(el('td', inPayroll.has(x.person) ? null : 'off', payroll));
     tb.appendChild(tr);
   });
   t.appendChild(tb);
+  const sum = k => list.reduce((s, x) => s + x[k], 0);
   const tf = el('tfoot'), fr = el('tr');
   fr.append(el('td', null, ''), el('td', 'n', String(list.length)), el('td', null, 'employees'),
     el('td', null, ''), el('td', null, ''),
-    el('td', 'n', String(list.reduce((s, x) => s + x.monthly, 0))), el('td', 'n', String(list.reduce((s, x) => s + x.additional, 0))),
-    el('td', null, ''), el('td', 'n', money(list.reduce((s, x) => s + x.net, 0))), el('td', null, ''));
+    el('td', 'n', String(sum('monthly'))), el('td', 'n', String(sum('additional'))),
+    el('td', null, ''), el('td', 'n', money(sum('net'))), el('td', 'n', money(sum('taxPaid'))), el('td', 'n', money(sum('martyrs'))),
+    el('td', null, ''));
   tf.appendChild(fr); t.appendChild(tf);
   window.TableTools.apply(t);
+}
+
+/* The employees-in-the-drafts table as an Excel file: every row, with a
+   total row whose sums are live formulas. */
+function exportDraftPeople(){
+  const rows = draftPeopleRows;
+  if (!rows.length) return;
+  const head = DRAFT_PEOPLE_COLS.map(c => c[0]);
+  const aoa = [head, ...rows.map(r => r.slice())];
+  const MONEY = [8, 9, 10], COUNTS = [5, 6];
+  const foot = head.map((h, i) => i === 1 ? rows.length : i === 2 ? 'employees'
+    : MONEY.includes(i) || COUNTS.includes(i) ? rows.reduce((s, r) => s + (Number(r[i]) || 0), 0) : '');
+  aoa.push(foot);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const totalRow = aoa.length - 1;
+  totalCell(ws, totalRow, 1, 2, 'COUNTA', rows.length);
+  [...MONEY, ...COUNTS].forEach(i => totalCell(ws, totalRow, i, 2, 'SUM', foot[i]));
+  // codes, IDs and S.I. numbers stay text so their leading zeros are kept
+  for (let row = 1; row < totalRow; row++) [1, 3, 4].forEach(i => {
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
+    if (cell){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
+  });
+  for (let row = 1; row < aoa.length; row++) MONEY.forEach(i => {
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
+    if (cell && cell.t === 'n') cell.z = '#,##0.00';
+  });
+  styleExport(ws, aoa.length, head.length, 1, [0, 1, 3, 4, 5, 6, 7, 11]);
+  const nameCol = 2;
+  for (let row = 1; row < totalRow; row++){
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c: nameCol })];
+    if (cell && cell.s) cell.s.alignment.horizontal = 'right';
+  }
+  ws['!cols'] = [6, 9, 32, 17, 13, 10, 11, 22, 18, 16, 16, 11].map(wch => ({ wch }));
+  fitHeaderRows(ws, aoa, 1);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Employees in drafts');
+  XLSX.writeFile(wb, `Payroll Taxes Drafts - Employees - ${monthLabel()}.xlsx`);
+  flash('Saved the employees in the drafts.');
 }
 
 /* ---------- screen ---------- */
@@ -1301,6 +1355,7 @@ async function boot(){
   $('btnPayroll').addEventListener('click', exportPayroll);
   $('btnTransfer').addEventListener('click', exportTransfer);
   $('btnTaxes').addEventListener('click', exportTaxes);
+  $('btnExportDraftPeople').addEventListener('click', exportDraftPeople);
   $('btnPrintDebit').addEventListener('click', printDebit);
   $('btnPrintPayslips').addEventListener('click', printPayslips);
   $('payslipSearch').addEventListener('input', renderPayslips);
