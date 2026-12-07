@@ -29,19 +29,19 @@ window.PayslipTemplate = (function () {
 
   function slipHtml(s, logo) {
     const { p, r, emp, period } = s;
+    const earnTotal = [p.basic, p.allowances, p.incentive, p.bonus, r.overtimeValue, r.totalVariables].reduce((t, v) => t + (Number(v) || 0), 0);
+    const dedTotal = [r.siEmployee, r.taxes, r.funds, r.payrollDeductions, r.penaltiesLatency, r.otherDeductions, p.advanceLoan].reduce((t, v) => t + (Number(v) || 0), 0);
     const earnings = [
       line("Basic salary", p.basic),
       line("Allowances", p.allowances),
       line("Incentive", p.incentive),
       line("Bonus", p.bonus),
       line("Overtime", r.overtimeValue),
-      line("Total variables", r.totalVariables),
-      total("Gross salary", r.gross),
+      line("Other variables", r.totalVariables),
     ].join("");
     const deductions = [
       line("Employee S.I. share", r.siEmployee),
-      line("Taxes", r.taxes),
-      line("Other funds (martyrs' fund)", r.funds),
+      line("Taxes and martyrs' fund", (Number(r.taxes) || 0) + (Number(r.funds) || 0)),
       line("Payroll deductions", r.payrollDeductions),
       line("Penalties and latency", r.penaltiesLatency),
       line("Other deductions", r.otherDeductions),
@@ -63,8 +63,8 @@ window.PayslipTemplate = (function () {
 </header>
 <section class="info">${info}</section>
 <section class="cols">
-  <div><div class="siwage"><span>S.I. wage (EGP)</span><span class="num">${money(p.insurableBase)}</span></div><h2>Earnings (EGP)</h2><table>${earnings}</table></div>
-  <div><h2>Deductions (EGP)</h2><table>${deductions}</table></div>
+  <div><h2><span>Earnings (EGP)</span><span class="num">${money(earnTotal)}</span></h2><table>${earnings}</table></div>
+  <div><h2><span>Deductions (EGP)</span><span class="num">${money(dedTotal)}</span></h2><table>${deductions}</table></div>
 </section>
 <div class="sign"><div>Prepared by ..................................................</div><div>Employee signature ..................................................</div></div>
 </article>`;
@@ -91,9 +91,9 @@ window.PayslipTemplate = (function () {
   .info-item span { display: block; color: #555; font-size: 7px; text-transform: uppercase; letter-spacing: .3px; }
   .info-item strong { display: block; font-size: 8.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  /* S.I. wage, the Earnings and Deductions headings and Paid salary are
+  /* The Earnings and Deductions headings and Paid salary are
      one bar style, exactly the same height. */
-  .siwage, h2 { display: flex; justify-content: space-between; align-items: center; box-sizing: border-box; height: 17px; font-size: 8.8px; line-height: 11px; font-weight: 700; margin: 0 0 2px; padding: 0 6px; background: #eee; border: 1px solid #bbb; }
+  h2 { display: flex; justify-content: space-between; align-items: center; box-sizing: border-box; height: 17px; font-size: 8.8px; line-height: 11px; font-weight: 700; margin: 0 0 2px; padding: 0 6px; background: #eee; border: 1px solid #bbb; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 1.1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
