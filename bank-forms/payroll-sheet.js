@@ -483,8 +483,6 @@ const PAYROLL_COLS = [
   ['البدلات التأمينية', 'S.I. Allowances (S.I. Gross − S.I. Basic)', x => x.emp.siGross ? x.emp.siGross - (x.emp.siBasic || 0) : 0, 'num'],
   ['أجر الاشتراك التأميني', 'S.I. Basic Wage', x => x.p.insurableBase, 'num'],
   ['الأجر الأساسي', 'Basic Salary',         x => x.p.basic,            'num'],
-  ['إجمالي البدلات والتسويات بعد الخصم', 'Total Allowances + Adjustments − Payroll Deductions',
-                                            x => x.r.totalAdditions + x.r.totalVariables - x.r.payrollDeductions, 'num'],
   // then the rest of the payroll
   ['البدلات', 'Allowances',                 x => x.p.allowances,       'num'],
   ['الحافز', 'Incentive',                   x => x.p.incentive,        'num'],
@@ -496,8 +494,6 @@ const PAYROLL_COLS = [
   ['ساعات التسوية', 'Adjusted Hours',       x => x.p.adjustmentHours,  'qty'],
   ['تسوية الراتب', 'Salary Adjustment',     x => x.p.salaryAdjustment, 'num'],
   ['إجمالي المتغيرات', 'Total Variables',   x => x.r.totalVariables,   'num'],
-  ['أيام الخصم', 'Deducted Days',           x => x.p.deductionDays,    'qty'],
-  ['خصومات الراتب', 'Payroll Deductions',   x => x.r.payrollDeductions,'num'],
   ['الأجر الشامل', 'Gross Salary',          x => x.r.gross,            'num'],
   ['حصة الموظف في التأمينات', 'S.I. Emp. Share', x => x.r.siEmployee, 'num'],
   ['حصة الشركة في التأمينات', 'S.I. Com. Share', x => x.r.siCompany,  'num'],
@@ -505,12 +501,13 @@ const PAYROLL_COLS = [
   ['ض. كسب العمل', 'Salary Tax',            x => x.r.taxes,            'num'],
   ['صندوق الشهداء', 'Martyrs Fund',         x => x.r.funds,            'num'],
   ['صافي الراتب', 'Net Salary',             x => x.r.net,              'num'],
+  ['أيام الخصم', 'Deducted Days',           x => x.p.deductionDays,    'qty'],
+  ['خصومات الراتب', 'Payroll Deductions',   x => x.r.payrollDeductions,'num'],
   ['أيام الجزاءات', 'Penalty Days',         x => x.p.penaltiesDays,    'qty'],
   ['ساعات التأخير المخصومة', 'Late Hours Deducted', x => x.r.lateDeductedHours, 'qty'],
   ['جزاءات وتأخير', 'Penalties and Latency', x => x.r.penaltiesLatency, 'num'],
   ['السلف', 'Salary Advance',               x => x.p.advanceLoan,      'num'],
-  ['التأمين الطبي الخاص', 'Medical Insurance', x => x.p.medicalInsurance, 'num'],
-  ['خصومات أخرى', 'Other Deductions (Medical Insurance)', x => x.r.otherDeductions, 'num'],
+  ['خصومات أخرى', 'Other Deductions', x => x.r.otherDeductions, 'num'],
   ['الراتب النقدي', 'Paid Salary',          x => x.r.paid,             'num'],
 ];
 const NUMERIC = k => k === 'num' || k === 'qty';
