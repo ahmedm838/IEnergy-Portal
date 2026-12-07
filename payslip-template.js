@@ -23,6 +23,8 @@ window.PayslipTemplate = (function () {
   // Every row is one line high, so the two columns line up row for row and
   // Paid salary sits level with Gross salary.
   const line = (label, value) => `<tr><td>${esc(label)}</td><td class="num">${money(value)}</td></tr>`;
+  // styled like the Earnings / Deductions headings
+  const bar = (label, value) => `<tr class="bar"><td>${esc(label)}</td><td class="num">${money(value)}</td></tr>`;
   const total = (label, value) => `<tr class="total"><td>${esc(label)}</td><td class="num">${money(value)}</td></tr>`;
 
   function slipHtml(s, logo) {
@@ -44,7 +46,7 @@ window.PayslipTemplate = (function () {
       line("Penalties and latency", r.penaltiesLatency),
       line("Other deductions", r.otherDeductions),
       line("Salary advance", p.advanceLoan),
-      total("Paid salary", r.paid),
+      bar("Paid salary", r.paid),
     ].join("");
     const info = [
       ["Code", emp.code],
@@ -94,6 +96,8 @@ window.PayslipTemplate = (function () {
   table { width: 100%; border-collapse: collapse; }
   td { padding: 1.1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.bar td { font-size: 8.8px; font-weight: 700; background: #eee; border: 1px solid #bbb; padding: 2px 6px; }
+  tr.bar td:first-child { border-right: 0; } tr.bar td:last-child { border-left: 0; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
   .sign { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .sign div { margin-top: 12px; padding-top: 2px; text-align: left; color: #333; }
