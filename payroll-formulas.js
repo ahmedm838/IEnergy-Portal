@@ -89,7 +89,7 @@
     { key: 'total_additions', label: 'Total additions', calc: 'allowances + incentive + bonus + overtime_value', tax_col: 'DTE170' },
     { key: 'adjusted_days_total', label: 'Adjusted days in total', calc: 'adjusted_days + adjusted_hours / 8' },
     { key: 'total_variables', label: 'Total variables', calc: 'adjusted_days_total * day_value + salary_adjustment', tax_col: 'DTE265' },
-    { key: 'payroll_deductions', label: 'Total payroll deductions', calc: 'deducted_days * day_value' },
+    { key: 'payroll_deductions', label: 'Total payroll deductions', calc: 'deducted_days * day_value', tax_col: 'NAD660' },
     { key: 'gross', label: 'Gross salary', calc: 'basic + total_additions + total_variables' },
     { key: 'si_employee', label: 'Employee S.I. share', calc: 'si_basic_wage * employee_si_pct / 100' },
     { key: 'si_company', label: 'Company S.I. share', calc: 'si_basic_wage * company_si_pct / 100' },
