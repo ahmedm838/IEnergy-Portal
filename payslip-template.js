@@ -91,12 +91,13 @@ window.PayslipTemplate = (function () {
   .info-item span { display: block; color: #555; font-size: 7px; text-transform: uppercase; letter-spacing: .3px; }
   .info-item strong { display: block; font-size: 8.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .siwage { display: flex; justify-content: space-between; font-size: 8.8px; font-weight: 700; margin: 0 0 2px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
-  h2 { font-size: 8.8px; margin: 0 0 2px; padding: 2px 6px; background: #eee; border: 1px solid #bbb; }
+  /* S.I. wage, the Earnings and Deductions headings and Paid salary are
+     one bar style, exactly the same height. */
+  .siwage, h2 { display: flex; justify-content: space-between; align-items: center; box-sizing: border-box; height: 17px; font-size: 8.8px; line-height: 11px; font-weight: 700; margin: 0 0 2px; padding: 0 6px; background: #eee; border: 1px solid #bbb; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 1.1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  tr.bar td { font-size: 8.8px; font-weight: 700; background: #eee; border: 1px solid #bbb; padding: 2px 6px; }
+  tr.bar td { box-sizing: border-box; height: 17px; font-size: 8.8px; line-height: 11px; font-weight: 700; background: #eee; border: 1px solid #bbb; padding: 0 6px; vertical-align: middle; }
   tr.bar td:first-child { border-right: 0; } tr.bar td:last-child { border-left: 0; }
   tr.total td { font-weight: 700; border-top: 1px solid #111; border-bottom: 1px solid #111; }
   .sign { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
