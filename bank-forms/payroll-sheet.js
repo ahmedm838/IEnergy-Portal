@@ -1039,7 +1039,7 @@ let draftPeopleRows = [];
 const DRAFT_PEOPLE_COLS = [
   ['#', 'n'], ['Code', null], ['Name', 'ar-cell'], ['ID No.', null], ['S.I. No.', null],
   ['Monthly drafts', 'n'], ['Additional drafts', 'n'], ['Months', null],
-  ['Total earnings', 'n'], ['Total annual taxable salary', 'n'], ['Total paid taxes', 'n'], ['Monthly taxes', 'n'], ['Total paid martyrs fund', 'n'], ['In payroll', null],
+  ['Total earnings', 'n'], ['Total annual taxable salary', 'n'], ['Total paid taxes', 'n'], ['Total paid martyrs fund', 'n'], ['In payroll', null],
 ];
 function renderDraftPeople(){
   const list = TD.summary(draftIndex, settings);
@@ -1048,14 +1048,7 @@ function renderDraftPeople(){
   $('btnExportDraftPeople').disabled = !list.length;
   draftPeopleRows = [];
   if (!list.length) return;
-  // this month's salary tax in the payroll, by the person it matches in the drafts
-  const monthTaxOf = new Map();
-  state.rows.forEach(x => {
-    const p = x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si);
-    if (p) monthTaxOf.set(p, (monthTaxOf.get(p) || 0) + (Number(x.r && x.r.taxes) || 0));
-  });
-  const inPayroll = new Set(monthTaxOf.keys());
-  list.forEach(x => { x.monthTax = monthTaxOf.has(x.person) ? monthTaxOf.get(x.person) : null; });
+  const inPayroll = new Set(state.rows.map(x => x.ytd && TD.find(draftIndex, x.emp.code, (x.up && x.up.nationalId) || x.emp.nationalId, (x.up && x.up.siNo) || x.emp.si)).filter(Boolean));
   const matched = list.filter(x => inPayroll.has(x.person)).length;
   $('draftPeopleCount').textContent = `${list.length} employees` + (state.rows.length ? `, ${matched} in this month’s payroll` : '');
   const t = $('tblDraftPeople'); t.replaceChildren();
@@ -1066,7 +1059,7 @@ function renderDraftPeople(){
   list.slice().sort((a, b) => (Number(a.code) || 0) - (Number(b.code) || 0)).forEach((x, i) => {
     const payroll = !state.rows.length ? '' : inPayroll.has(x.person) ? 'Yes' : 'No';
     draftPeopleRows.push([i + 1, x.code, x.name, x.nationalId, x.siNo, x.monthly, x.additional,
-      x.months.map(m => String(m).padStart(2, '0')).join(', '), x.gross, x.net, x.taxPaid, x.monthTax == null ? '' : x.monthTax, x.martyrs, payroll]);
+      x.months.map(m => String(m).padStart(2, '0')).join(', '), x.gross, x.net, x.taxPaid, x.martyrs, payroll]);
     const tr = el('tr');
     tr.appendChild(el('td', 'n', String(i + 1)));
     tr.appendChild(el('td', null, x.code));
@@ -1079,7 +1072,6 @@ function renderDraftPeople(){
     tr.appendChild(el('td', 'n', money(x.gross)));
     tr.appendChild(el('td', 'n', money(x.net)));
     tr.appendChild(el('td', 'n', money(x.taxPaid)));
-    tr.appendChild(el('td', 'n', x.monthTax == null ? '' : money(x.monthTax)));
     tr.appendChild(el('td', 'n', money(x.martyrs)));
     tr.appendChild(el('td', inPayroll.has(x.person) ? null : 'off', payroll));
     tb.appendChild(tr);
@@ -1090,7 +1082,7 @@ function renderDraftPeople(){
   fr.append(el('td', null, ''), el('td', 'n', String(list.length)), el('td', null, 'employees'),
     el('td', null, ''), el('td', null, ''),
     el('td', 'n', String(sum('monthly'))), el('td', 'n', String(sum('additional'))),
-    el('td', null, ''), el('td', 'n', money(sum('gross'))), el('td', 'n', money(sum('net'))), el('td', 'n', money(sum('taxPaid'))), el('td', 'n', money(list.reduce((t, x) => t + (x.monthTax || 0), 0))), el('td', 'n', money(sum('martyrs'))),
+    el('td', null, ''), el('td', 'n', money(sum('gross'))), el('td', 'n', money(sum('net'))), el('td', 'n', money(sum('taxPaid'))), el('td', 'n', money(sum('martyrs'))),
     el('td', null, ''));
   tf.appendChild(fr); t.appendChild(tf);
   window.TableTools.apply(t);
@@ -1103,7 +1095,7 @@ function exportDraftPeople(){
   if (!rows.length) return;
   const head = DRAFT_PEOPLE_COLS.map(c => c[0]);
   const aoa = [head, ...rows.map(r => r.slice())];
-  const MONEY = [8, 9, 10, 11, 12], COUNTS = [5, 6];
+  const MONEY = [8, 9, 10, 11], COUNTS = [5, 6];
   const foot = head.map((h, i) => i === 1 ? rows.length : i === 2 ? 'employees'
     : MONEY.includes(i) || COUNTS.includes(i) ? rows.reduce((s, r) => s + (Number(r[i]) || 0), 0) : '');
   aoa.push(foot);
@@ -1120,13 +1112,13 @@ function exportDraftPeople(){
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: i })];
     if (cell && cell.t === 'n') cell.z = '#,##0.00';
   });
-  styleExport(ws, aoa.length, head.length, 1, [0, 1, 3, 4, 5, 6, 7, 13]);
+  styleExport(ws, aoa.length, head.length, 1, [0, 1, 3, 4, 5, 6, 7, 12]);
   const nameCol = 2;
   for (let row = 1; row < totalRow; row++){
     const cell = ws[XLSX.utils.encode_cell({ r: row, c: nameCol })];
     if (cell && cell.s) cell.s.alignment.horizontal = 'right';
   }
-  ws['!cols'] = [6, 9, 32, 17, 13, 10, 11, 22, 16, 18, 15, 16, 16, 11].map(wch => ({ wch }));
+  ws['!cols'] = [6, 9, 32, 17, 13, 10, 11, 22, 16, 18, 16, 16, 11].map(wch => ({ wch }));
   fitHeaderRows(ws, aoa, 1);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Employees in drafts');
