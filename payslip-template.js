@@ -23,6 +23,7 @@ window.PayslipTemplate = (function () {
   // Every row is one line high, so the two columns line up row for row and
   // Paid salary sits level with Gross salary.
   const line = (label, value) => `<tr><td>${esc(label)}</td><td class="num">${money(value)}</td></tr>`;
+  const blank = () => `<tr><td>&nbsp;</td><td></td></tr>`;
   const total = (label, value) => `<tr class="total"><td>${esc(label)}</td><td class="num">${money(value)}</td></tr>`;
 
   function slipHtml(s, logo) {
@@ -34,13 +35,14 @@ window.PayslipTemplate = (function () {
       line("Bonus", p.bonus),
       line("Overtime", r.overtimeValue),
       line("Total variables", r.totalVariables),
-      line("Payroll deductions", -r.payrollDeductions),
+      blank(),
       total("Gross salary", r.gross),
     ].join("");
     const deductions = [
       line("Employee S.I. share", r.siEmployee),
       line("Taxes", r.taxes),
       line("Other funds (martyrs' fund)", r.funds),
+      line("Payroll deductions", r.payrollDeductions),
       total("Net salary", r.net),
       line("Penalties and latency", r.penaltiesLatency),
       line("Other deductions", r.otherDeductions),

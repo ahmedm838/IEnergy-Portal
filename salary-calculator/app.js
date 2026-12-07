@@ -226,11 +226,11 @@ function clearResults() {
  *   Total additions    = Allowances + Incentive + Bonus + Overtime hrs x hourly x 1.5
  *   Total variables    = (Adjusted days + Adjusted hours / 8) x day value + Salary adjustment
  *   Payroll deductions = Deducted days x day value
- *   Gross              = Basic + Total additions + Total variables - Payroll deductions
+ *   Gross              = Basic + Total additions + Total variables
  *   Taxable            = Gross - Employee S.I. share
  *   Taxes              = tax table on (Taxable x 12 - personal exemption), / 12
  *   Other funds        = Gross x 0.05%   (martyrs' fund)
- *   Net                = Gross - Employee S.I. - Taxes - Other funds
+ *   Net                = Gross - Employee S.I. - Taxes - Other funds - Payroll deductions
  *   Penalties and latency = (Penalty days + max(0, Late hours - grace) / 8) x day value
  *   Other deductions   = Medical insurance
  *   Paid               = Net - Penalties and latency - Salary advance - Other deductions
