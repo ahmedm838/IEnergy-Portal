@@ -204,7 +204,7 @@ function clearResults() {
   [
     "totalAdditions","totalAdjustments","payrollDeductions","grossMonthly","siMonthly","taxableMonthly",
     "taxesMonthly","fundsMonthly","netMonthly","penaltiesLatency","otherDeductions","paidMonthly",
-    "hourlyRate","dayRate","overtimeValue","lateDeducted","companySiMonthly","taxableAnnual","taxesAnnual",
+    "hourlyRate","dayRate","companySiMonthly","taxableAnnual","taxesAnnual",
     "totalCostExcludingTransportation"
   ].forEach((id) => {
     const el = $(id);
@@ -356,8 +356,6 @@ function calculate(opts) {
 
   setText("hourlyRate", fmtEGP(r.hourlyRate));
   setText("dayRate", fmtEGP(r.dayRate));
-  setText("overtimeValue", fmtEGP(r.overtimeValue));
-  setText("lateDeducted", r.lateDeductedHours.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " h");
   setText("companySiMonthly", fmtEGP(r.siCompany));
   setText("taxableAnnual", fmtEGP(r.taxableAnnual));
   setText("taxesAnnual", fmtEGP(r.taxesAnnual));
