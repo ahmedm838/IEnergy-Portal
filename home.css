@@ -928,6 +928,10 @@ body.home .footer-contact { margin-top: 0; }
 .dash-day { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
 .dash-days-none { color: var(--muted); font-size: 12.5px; }
 .dash-note-row .dash-days-toggle { font-weight: inherit; }
+/* Not attended / Absence tiles open their days. */
+.dash-stat-open { cursor: pointer; }
+.dash-stat-open:hover { border-color: var(--muted); }
+.dash-stat-label .dash-days-toggle { font-weight: inherit; }
 
 /* The leave-days pop-up. Sits on <body>, outside the dashboard's zoom. */
 body.dash-popup-open { overflow: hidden; }

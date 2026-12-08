@@ -59,6 +59,20 @@
     return data || [];
   }
 
+  /* The not-attended and absence days of one payroll period, asked for
+     only when one of those two figures is opened. */
+  async function periodDays(supabase, employeeId, period) {
+    const key = `ienergy-dash-period-days:${employeeId}:${period.from}`;
+    const cached = cacheGet(key);
+    if (cached) return cached;
+    const { data, error } = await supabase.rpc('report_employee_period_days', {
+      p_employee_id: employeeId, p_from: period.from, p_to: period.to,
+    });
+    if (error) throw error;
+    cachePut(key, data || []);
+    return data || [];
+  }
+
   function shiftPeriod(delta) {
     const [year, month] = selectedPeriod.to.split('-').map(Number);
     selectedPeriod = payrollPeriod(new Date(year, month - 1 + delta, 20));
@@ -142,7 +156,7 @@
     if (opener && opener.isConnected) opener.focus();
   }
 
-  async function showDays(label, btn, pick, supabase, employeeId, to) {
+  async function showDays(label, btn, pick, load, emptyText = 'No days this year.') {
     closeDays();
     const overlay = document.createElement('div');
     overlay.className = 'dash-popup';
@@ -184,7 +198,7 @@
 
     let days;
     try {
-      days = await leaveDays(supabase, employeeId, to);
+      days = await load();
     } catch (_) {
       if (openPopup === mine) body.textContent = 'Could not load the days. Please try again.';
       return;
@@ -206,13 +220,14 @@
       if (!list.length) {
         const none = document.createElement('span');
         none.className = 'dash-days-none';
-        none.textContent = 'No days this year.';
+        none.textContent = emptyText;
         block.appendChild(none);
       }
       // One day per line, numbered, oldest first.
       const ol = document.createElement('ol');
       ol.className = 'dash-day-list';
-      const mixed = groups.length === 1 && !title && new Set(list.map((x) => x.n)).size > 1;
+      const mixed = (groups.length === 1 && !title && new Set(list.map((x) => x.n)).size > 1)
+        || list.some((x) => x.showKind);
       [...list].sort((x, y) => String(x.d).localeCompare(String(y.d))).forEach((d, i) => {
         const li = document.createElement('li');
         const n = document.createElement('span');
@@ -235,6 +250,24 @@
       body.appendChild(block);
     }
     if (groups.length === 1) h.textContent = `${label} (${total})`;
+  }
+
+  /* Turns a figure's label into a button that opens its days, and lets a
+     click anywhere on the tile do the same. */
+  function statOpener(cell, label, pick, load) {
+    const labelEl = cell.querySelector('.dash-stat-label');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dash-days-toggle';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.title = 'Show the days';
+    btn.textContent = label;
+    labelEl.textContent = '';
+    labelEl.appendChild(btn);
+    cell.classList.add('dash-stat-open');
+    const open = () => showDays(label, btn, pick, load, 'No days in this period.');
+    btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+    cell.addEventListener('click', open);
   }
 
   async function render() {
@@ -294,8 +327,16 @@
       statsEl.appendChild(stat('Recorded days', num(recordedDays(mine), 0), 'saved days in this period'));
       statsEl.appendChild(stat('Weekend days', num(weekendDays(mine), 0)));
       statsEl.appendChild(stat('Attended days', num(mine.working_days, 0)));
-      statsEl.appendChild(stat('Not attended days', num(notAttendedDays(mine), 0)));
-      statsEl.appendChild(stat('Absence days', num(mine.absence_days, 0), '', Number(mine.absence_days) > 0 ? 'bad' : ''));
+      /* These two open the days behind them, like the balance rows below.
+         Each not-attended day says what it was; absences are all one kind. */
+      const loadPeriod = () => periodDays(supabase, me.id, period);
+      const notAttended = stat('Not attended days', num(notAttendedDays(mine), 0));
+      statOpener(notAttended, 'Not attended days',
+        (d) => [[null, d.map((x) => ({ ...x, showKind: true }))]], loadPeriod);
+      statsEl.appendChild(notAttended);
+      const absence = stat('Absence days', num(mine.absence_days, 0), '', Number(mine.absence_days) > 0 ? 'bad' : '');
+      statOpener(absence, 'Absence days', (d) => [[null, d.filter((x) => x.a)]], loadPeriod);
+      statsEl.appendChild(absence);
       statsEl.appendChild(stat(
         'Hours this period', num(mine.worked_hours),
         `${num(mine.required_hours)} h required`,
@@ -331,7 +372,8 @@
         btn.textContent = label;
         cell.textContent = '';
         cell.appendChild(btn);
-        btn.addEventListener('click', () => showDays(label, btn, pick, supabase, me.id, period.to));
+        btn.addEventListener('click', () => showDays(label, btn, pick,
+          () => leaveDays(supabase, me.id, period.to)));
       };
       const KIND = ['annual', 'unplanned', null];
 
