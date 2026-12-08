@@ -662,9 +662,11 @@ const totalLists = {
       ['Days remaining', (e) => daysRemaining(e.military_service_expiry), 'col-days'],
     ],
   },
+  /* Active employees only, like the other lists: a missing document
+     is chased for somebody still on board, not for somebody who left. */
   incomplete: {
     title: 'Non completed files',
-    apply: (q) => q.eq('file_complete', false),
+    apply: (q) => q.eq('is_active', true).eq('file_complete', false),
     /* The same array the record page and the export read, so a
        document named here is named identically everywhere else. */
     select: 'missing_documents',
@@ -890,7 +892,7 @@ async function loadTotals() {
   set('totalOnBoard', count((e) => e.is_active === true))
   set('totalUninsured', count((e) => e.is_active === true && e.si_date == null))
   set('totalContracts', count((e) => e.is_active === true && e.contract_expiry != null && e.contract_expiry <= contractsBy))
-  set('totalIncomplete', count((e) => e.file_complete === false))
+  set('totalIncomplete', count((e) => e.is_active === true && e.file_complete === false))
   set('totalAbsent', byStatus('Absent'))
   set('totalSuspended', byStatus('Suspended'))
   set('totalOnLeave', byStatus('On Leave'))
