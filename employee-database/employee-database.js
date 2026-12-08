@@ -622,7 +622,7 @@ const totalLists = {
   },
   uninsured: {
     title: 'Non-insured',
-    apply: (q) => q.eq('is_active', true).is('si_date', null),
+    apply: (q) => excludeConsultants(q.eq('is_active', true).is('si_date', null)),
   },
   contracts: {
     title: 'Contracts due/expired',
@@ -667,12 +667,7 @@ const totalLists = {
      consultant (employee status "Consultant", as in the payroll sheet). */
   incomplete: {
     title: 'Non completed files',
-    apply: (q) => {
-      q = q.eq('is_active', true).eq('file_complete', false)
-      const consultant = statusIdOf('Consultant')
-      // Or-null so an employee with no status set is still listed.
-      return consultant === undefined ? q : q.or(`status_id.is.null,status_id.neq.${consultant}`)
-    },
+    apply: (q) => excludeConsultants(q.eq('is_active', true).eq('file_complete', false)),
     /* The same array the record page and the export read, so a
        document named here is named identically everywhere else. */
     select: 'missing_documents',
@@ -707,6 +702,15 @@ function daysRemaining(iso, today = new Date()) {
   if (days === 0) return 'Expires today'
   if (days < 0) return `Expired ${-days} ${-days === 1 ? 'day' : 'days'} ago`
   return String(days)
+}
+
+/**
+ * Leaves out consultants (employee status "Consultant", as in the
+ * payroll sheet). Or-null so an employee with no status is still listed.
+ */
+function excludeConsultants(q) {
+  const consultant = statusIdOf('Consultant')
+  return consultant === undefined ? q : q.or(`status_id.is.null,status_id.neq.${consultant}`)
 }
 
 let totalListSequence = 0
@@ -896,11 +900,11 @@ async function loadTotals() {
   const set = (id, value) => { $(id).textContent = value ?? '—' }
   set('totalListed', count(() => true))
   set('totalOnBoard', count((e) => e.is_active === true))
-  set('totalUninsured', count((e) => e.is_active === true && e.si_date == null))
-  set('totalContracts', count((e) => e.is_active === true && e.contract_expiry != null && e.contract_expiry <= contractsBy))
   const consultantId = statusIdOf('Consultant')
-  set('totalIncomplete', count((e) => e.is_active === true && e.file_complete === false
-    && (consultantId === undefined || String(e.status_id) !== String(consultantId))))
+  const notConsultant = (e) => consultantId === undefined || String(e.status_id) !== String(consultantId)
+  set('totalUninsured', count((e) => e.is_active === true && e.si_date == null && notConsultant(e)))
+  set('totalContracts', count((e) => e.is_active === true && e.contract_expiry != null && e.contract_expiry <= contractsBy))
+  set('totalIncomplete', count((e) => e.is_active === true && e.file_complete === false && notConsultant(e)))
   set('totalAbsent', byStatus('Absent'))
   set('totalSuspended', byStatus('Suspended'))
   set('totalOnLeave', byStatus('On Leave'))
