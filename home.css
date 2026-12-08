@@ -833,12 +833,14 @@ body.home .footer-contact { margin-top: 0; }
   outline-offset: 2px;
 }
 
-/* One row of ten equal columns: the eight totals take one each and the
-   period picker, at the end, takes two. subgrid lines the totals up on
-   the same columns so every card is the same width. */
+/* One row: the eight totals take 10% of the section each and the period
+   picker, at the end, 20%. The eight 10px gaps are shared out by the same
+   shares (8px per 10%), so each card with its share of the gaps is
+   exactly 10% or 20% and the period card is exactly twice a total's
+   width. subgrid lines the totals up on the same columns. */
 .dash-top-row {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(8, calc(10% - 8px)) calc(20% - 16px);
   gap: 10px;
   align-items: stretch;
 }
@@ -848,7 +850,8 @@ body.home .footer-contact { margin-top: 0; }
   margin-top: 0;
 }
 .dash-period-card {
-  grid-column: 9 / 11;
+  grid-column: 9 / 10;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
