@@ -5,14 +5,34 @@
    - Get latest invoices calls the eta-invoices edge function, which signs
      in to the ETA API with the company's ERP credentials (Supabase
      secrets) and adds whatever was submitted since the last sync.
-   - PDF opens ETA's own printout of the invoice; Save downloads it. The
-     edge function fetches it from ETA at that moment; nothing is kept.
+   - Each invoice's amounts as on ETA's printout: total sales, total
+     discount, items after discount, VAT, withholding tax, extra invoice
+     discount and total amount. The search gives only some; the rest are
+     read from each document once (edge function action 'details').
+   - PDFs are kept on the cPanel server (api/eta-invoice-file.php), like
+     the employee files. "Save PDFs to server" saves every invoice not
+     saved yet; Get latest invoices saves the new ones by itself. A saved
+     invoice shows a Saved mark, and Open / Save then read the server's
+     copy instead of asking ETA.
    - Open to whoever Settings > Page access lets in (finance to start
      with, and super admins). Row level security says the same.
 */
 
 const $ = (id) => document.getElementById(id)
 const PAGE_SIZE = 100
+const FILE_API = '../api/eta-invoice-file.php'
+
+/* The amount columns, in table order. `key` is the eta_invoices column. */
+const AMOUNTS = [
+  { key: 'total_sales',    label: 'Total sales' },
+  { key: 'total_discount', label: 'Total discount' },
+  { key: 'net_amount',     label: 'Total items after discount' },
+  { key: 'vat_amount',     label: 'Value added tax' },
+  { key: 'wht_amount',     label: 'Withholding tax' },
+  { key: 'extra_discount', label: 'Extra invoice discount' },
+  { key: 'total',          label: 'Total amount' },
+]
+const AMOUNT_KEYS = new Set(AMOUNTS.map((a) => a.key))
 
 const state = { rows: [], sync: null, sort: { key: 'date_received', dir: -1 }, shown: PAGE_SIZE }
 let supabase = null
@@ -52,7 +72,7 @@ async function load() {
   // The API hands back at most 1000 rows a request.
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from('eta_invoices')
-      .select('uuid, internal_id, type_name, type_version, date_issued, date_received, issuer_id, issuer_name, receiver_id, receiver_name, total, status, status_note, direction')
+      .select('uuid, internal_id, type_name, type_version, date_issued, date_received, issuer_id, issuer_name, receiver_id, receiver_name, total, net_amount, total_sales, total_discount, vat_amount, wht_amount, other_taxes, extra_discount, details_at, pdf_saved_at, status, status_note, direction')
       .order('date_received', { ascending: false })
       .range(from, from + 999)
     if (error) throw error
@@ -112,7 +132,8 @@ function sorted(list) {
   const { key, dir } = state.sort
   return list.slice().sort((a, b) => {
     let x = a[key], y = b[key]
-    if (key === 'total') { x = Number(x) || 0; y = Number(y) || 0 }
+    if (AMOUNT_KEYS.has(key)) { x = Number(x) || 0; y = Number(y) || 0 }
+    else if (key === 'pdf_saved_at') { x = x ? 1 : 0; y = y ? 1 : 0 }
     else { x = x == null ? '' : String(x); y = y == null ? '' : String(y) }
     return x < y ? -dir : x > y ? dir : 0
   })
@@ -135,7 +156,11 @@ function drawStats(list) {
   stat('Documents shown', list.length.toLocaleString('en-US'), notValid ? `${notValid} cancelled, rejected or other` : 'all valid')
   stat('Valid total (EGP)', money.format(sum(valid)), `${valid.length.toLocaleString('en-US')} valid documents`)
   stat('Suppliers', suppliers.toLocaleString('en-US'), 'with valid documents')
+  const saved = list.filter((r) => r.pdf_saved_at).length
+  stat('PDFs saved on server', `${saved.toLocaleString('en-US')} of ${list.length.toLocaleString('en-US')}`,
+    saved === list.length ? 'all saved' : `${(list.length - saved).toLocaleString('en-US')} not saved yet`)
   stat('Latest received', latest ? fmtDate(latest) : '—', latest ? fmtTime(latest) : '')
+  updateSaveAllBtn()
 }
 
 function statusCell(r) {
@@ -149,6 +174,11 @@ function statusCell(r) {
 function pdfCell(r) {
   const td = el('td', 'center')
   const box = el('span', 'eta-pdf')
+  const mark = el('span', r.pdf_saved_at ? 'eta-saved is-saved' : 'eta-saved', r.pdf_saved_at ? '✓ Saved' : 'Not saved')
+  mark.title = r.pdf_saved_at
+    ? `Saved on the server ${fmtDate(r.pdf_saved_at)} ${fmtTime(r.pdf_saved_at)}`
+    : 'Not saved on the server yet'
+  mark.dataset.uuid = r.uuid
   const open = el('button', 'btn', 'Open')
   open.type = 'button'
   open.title = 'Open ETA\'s PDF of this document'
@@ -158,7 +188,20 @@ function pdfCell(r) {
   save.title = 'Download the PDF'
   save.addEventListener('click', () => getPdf(r, 'save', save))
   box.append(open, save)
-  td.append(box)
+  td.append(mark, box)
+  return td
+}
+
+/* An amount; blank (—) when ETA's document has not been read for it yet. */
+function amountCell(r, key) {
+  const v = r[key]
+  if (v == null) {
+    const td = el('td', 'num eta-pending', '—')
+    td.title = 'Not read from ETA yet. Press Get latest invoices.'
+    return td
+  }
+  const td = el('td', 'num', money.format(Number(v) || 0))
+  if (key === 'vat_amount' && Number(r.other_taxes)) td.title = `Other taxes on this invoice: ${money.format(Number(r.other_taxes))}`
   return td
 }
 
@@ -177,21 +220,24 @@ function draw() {
     sup.append(el('span', 'eta-supplier-name', r.issuer_name || ''), el('span', 'eta-taxid', r.issuer_id || ''))
     const iid = el('td')
     iid.append(document.createTextNode(r.internal_id || ''), el('span', 'eta-uuid', r.uuid))
-    tr.append(rec, iss, sup, iid, el('td', null, r.type_name || ''), el('td', 'num', money.format(Number(r.total) || 0)), statusCell(r), pdfCell(r))
+    tr.append(rec, iss, sup, iid, el('td', null, r.type_name || ''))
+    for (const a of AMOUNTS) tr.append(amountCell(r, a.key))
+    tr.append(statusCell(r), pdfCell(r))
     body.append(tr)
   })
   if (!page.length) {
     const tr = el('tr'); const td = el('td', 'eta-empty', state.rows.length ? 'No documents match.' : 'No documents yet. Press Get latest invoices.')
-    td.colSpan = 9; tr.append(td); body.append(tr)
+    td.colSpan = 8 + AMOUNTS.length; tr.append(td); body.append(tr)
   }
   const foot = $('foot')
   foot.innerHTML = ''
   if (list.length) {
     const tr = el('tr')
     const label = el('td', null, `${list.length.toLocaleString('en-US')} documents`); label.colSpan = 6
-    const tot = el('td', 'num', money.format(list.reduce((s, r) => s + (Number(r.total) || 0), 0)))
+    tr.append(label)
+    for (const a of AMOUNTS) tr.append(el('td', 'num', money.format(list.reduce((s, r) => s + (Number(r[a.key]) || 0), 0))))
     const note = el('td', null, 'all statuses'); note.colSpan = 2
-    tr.append(label, tot, note)
+    tr.append(note)
     foot.append(tr)
   }
   const more = $('moreBtn')
@@ -235,16 +281,117 @@ async function syncLatest() {
     fillFilters()
     showSyncInfo()
     draw()
+    const read = await readDetails(btn)
+    const saved = await saveAll(btn, { quiet: true })
     const what = added || updated
       ? `${added} new document${added === 1 ? '' : 's'} added${updated ? `, ${updated} status change${updated === 1 ? '' : 's'} updated` : ''}.`
       : 'No new documents. Everything is up to date.'
-    notice(`${what} Checked ETA submissions from ${fmtDate(from)}.`, 'ok')
+    const extra = [
+      read.done ? `Amounts read for ${read.done} invoice${read.done === 1 ? '' : 's'}.` : '',
+      read.left ? `${read.left} still to read — press Get latest invoices again.` : '',
+      saved.done ? `${saved.done} PDF${saved.done === 1 ? '' : 's'} saved to the server.` : '',
+      saved.failed ? `${saved.failed} PDF${saved.failed === 1 ? '' : 's'} could not be saved (${saved.lastError}).` : '',
+    ].filter(Boolean).join(' ')
+    notice(`${what} Checked ETA submissions from ${fmtDate(from)}. ${extra}`.trim(), saved.failed ? 'error' : 'ok')
   } catch (err) {
     notice(`Could not get the latest invoices: ${err.message || err}`, 'error')
   } finally {
     btn.disabled = false
     btn.textContent = label
   }
+}
+
+/* Reads the full document of every invoice whose amounts are not in yet,
+   in rounds (each edge function call stops before its time runs out). */
+async function readDetails(btn) {
+  let done = 0, left = state.rows.filter((r) => !r.details_at).length
+  if (!left) return { done, left }
+  for (let round = 0; round < 30 && left; round++) {
+    btn.textContent = `Reading amounts… (${left} left)`
+    notice(`Reading each invoice's amounts from the Tax Authority: ${left} left. The first time this takes a few minutes.`)
+    const { data, error } = await supabase.functions.invoke('eta-invoices', { body: { action: 'details' } })
+    if (error) throw new Error(await fnError(error))
+    done += data.done || 0
+    const before = left
+    left = data.left || 0
+    if (left >= before && !(data.done || data.failed)) break // no progress
+  }
+  await load()
+  draw()
+  return { done, left }
+}
+
+/* The caller's sign-in token, for the cPanel PHP endpoint. */
+async function authHeaders() {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Your session has expired. Sign in again.')
+  return { Authorization: `Bearer ${session.access_token}`, 'X-Supabase-Token': session.access_token }
+}
+
+async function saveOne(r) {
+  const res = await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { method: 'POST', headers: await authHeaders() })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`)
+  r.pdf_saved_at = new Date().toISOString()
+  // Mark the row on screen at once, without redrawing the table.
+  document.querySelectorAll(`.eta-saved[data-uuid="${r.uuid}"]`).forEach((m) => {
+    m.className = 'eta-saved is-saved'
+    m.textContent = '✓ Saved'
+    m.title = `Saved on the server ${fmtDate(r.pdf_saved_at)} ${fmtTime(r.pdf_saved_at)}`
+  })
+}
+
+let saving = false
+
+function updateSaveAllBtn() {
+  const btn = $('saveAllBtn')
+  if (!btn || saving) return
+  const left = state.rows.filter((r) => !r.pdf_saved_at).length
+  btn.textContent = left ? `Save PDFs to server (${left.toLocaleString('en-US')})` : 'All PDFs saved'
+  btn.disabled = !left
+}
+
+/* Saves every invoice's PDF not on the server yet, one at a time (ETA
+   allows only so many downloads at once). */
+async function saveAll(progressBtn, { quiet = false } = {}) {
+  const todo = state.rows.filter((r) => !r.pdf_saved_at)
+  const result = { done: 0, failed: 0, lastError: '' }
+  if (!todo.length || saving) return result
+  saving = true
+  const own = $('saveAllBtn')
+  own.disabled = true
+  const label = progressBtn.textContent
+  let inARow = 0
+  try {
+    for (const [i, r] of todo.entries()) {
+      progressBtn.textContent = `Saving PDFs… ${i + 1} of ${todo.length}`
+      if (!quiet) notice(`Saving PDFs to the server: ${i + 1} of ${todo.length}. You can keep using the page.`)
+      try {
+        await saveOne(r)
+        result.done++
+        inARow = 0
+      } catch (err) {
+        result.failed++
+        inARow++
+        result.lastError = err.message || String(err)
+        // Something is wrong on every one (signed out, server down):
+        // stop rather than run through hundreds of failures.
+        if (inARow >= 5 || /sign in|not open|Not signed/i.test(result.lastError)) break
+      }
+    }
+  } finally {
+    saving = false
+    progressBtn.textContent = label
+    own.disabled = false
+    drawStats(sorted(filtered()))
+  }
+  if (!quiet) {
+    const left = state.rows.filter((r) => !r.pdf_saved_at).length
+    notice(result.failed
+      ? `${result.done} PDF${result.done === 1 ? '' : 's'} saved; ${result.failed} could not be (${result.lastError}).${left ? ` ${left} still not saved — press the button again to retry.` : ''}`
+      : `${result.done} PDF${result.done === 1 ? '' : 's'} saved to the server.`, result.failed ? 'error' : 'ok')
+  }
+  return result
 }
 
 function pdfName(r) {
@@ -270,7 +417,11 @@ async function getPdf(r, how, btn) {
     // which mangles a PDF's bytes (viewers then call it password protected).
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) throw new Error('Your session has expired. Sign in again.')
-    const res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
+    // Saved on the server: read that copy, no call to ETA.
+    let res = r.pdf_saved_at
+      ? await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { headers: await authHeaders() }).catch(() => null)
+      : null
+    if (!res || !res.ok) res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${session.access_token}`,
@@ -340,14 +491,18 @@ async function exportExcel() {
     sheet.addRow([])
     const cols = [
       ['No.', 6], ['Document ID', 30], ['Internal ID', 22], ['Date issued', 13], ['Time issued', 11],
-      ['Date received', 13], ['Time received', 11], ['Type', 12], ['Total (EGP)', 16],
-      ['Supplier', 45], ['Supplier tax ID', 15], ['Status', 18],
+      ['Date received', 13], ['Time received', 11], ['Type', 12],
+      ...AMOUNTS.map((a) => [a.label, 16]),
+      ['Supplier', 45], ['Supplier tax ID', 15], ['Status', 18], ['PDF saved', 11],
     ]
+    const amountCols = AMOUNTS.map((_, i) => 9 + i)
+    const afterAmounts = 9 + AMOUNTS.length
     const headerRow = sheet.rowCount + 1
     const rows = list.map((r, i) => {
       const di = cairoLocal(r.date_issued), dr = cairoLocal(r.date_received)
       return [i + 1, r.uuid, r.internal_id || '', di, di, dr, dr, r.type_name || '',
-        Number(r.total) || 0, r.issuer_name || '', r.issuer_id || '', r.status_note || r.status || '']
+        ...AMOUNTS.map((a) => (r[a.key] == null ? null : Number(r[a.key]) || 0)),
+        r.issuer_name || '', r.issuer_id || '', r.status_note || r.status || '', r.pdf_saved_at ? 'Yes' : 'No']
     })
     sheet.addTable({
       name: 'tblEtaInvoices',
@@ -356,17 +511,18 @@ async function exportExcel() {
       totalsRow: true,
       style: { theme: 'TableStyleMedium2', showRowStripes: true },
       columns: cols.map(([name], i) => (i === 0 ? { name, totalsRowLabel: 'Total' }
-        : name === 'Total (EGP)' ? { name, totalsRowFunction: 'sum', filterButton: true }
+        : AMOUNTS.some((a) => a.label === name) ? { name, totalsRowFunction: 'sum', filterButton: true }
         : { name, filterButton: true })),
       rows: rows.length ? rows : [cols.map(() => null)],
     })
     cols.forEach(([, width], i) => { sheet.getColumn(i + 1).width = width })
-    const fmt = { 4: 'dd/mm/yyyy', 5: 'hh:mm AM/PM', 6: 'dd/mm/yyyy', 7: 'hh:mm AM/PM', 9: '#,##0.00' }
+    const fmt = { 4: 'dd/mm/yyyy', 5: 'hh:mm AM/PM', 6: 'dd/mm/yyyy', 7: 'hh:mm AM/PM' }
+    for (const c of amountCols) fmt[c] = '#,##0.00'
     for (let r = headerRow + 1; r <= headerRow + Math.max(rows.length, 1) + 1; r++) {
       const row = sheet.getRow(r)
       for (const [c, f] of Object.entries(fmt)) row.getCell(+c).numFmt = f
-      for (const c of [2, 3, 11]) row.getCell(c).numFmt = '@'
-      row.getCell(10).alignment = { horizontal: 'right', readingOrder: 'rtl' }
+      for (const c of [2, 3, afterAmounts + 1]) row.getCell(c).numFmt = '@'
+      row.getCell(afterAmounts).alignment = { horizontal: 'right', readingOrder: 'rtl' }
     }
     const buf = await book.xlsx.writeBuffer()
     const a = document.createElement('a')
@@ -425,9 +581,10 @@ async function onAuthed() {
   $('moreBtn').addEventListener('click', () => { state.shown += PAGE_SIZE; draw() })
   $('syncBtn').addEventListener('click', syncLatest)
   $('exportBtn').addEventListener('click', exportExcel)
+  $('saveAllBtn').addEventListener('click', (e) => saveAll(e.currentTarget))
   document.querySelectorAll('th.sortable').forEach((th) => th.addEventListener('click', () => {
     const key = th.dataset.sort
-    state.sort = state.sort.key === key ? { key, dir: -state.sort.dir } : { key, dir: key === 'issuer_name' || key === 'internal_id' || key === 'type_name' || key === 'status' ? 1 : -1 }
+    state.sort = state.sort.key === key ? { key, dir: -state.sort.dir } : { key, dir: key === 'issuer_name' || key === 'internal_id' || key === 'type_name' || key === 'status' || key === 'pdf_saved_at' ? 1 : -1 }
     draw()
   }))
 }

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="../favicon.png?v=2" />
   <link rel="stylesheet" href="../responsive.css?v=2" />
   <link rel="stylesheet" href="../home.css?v=26" />
-  <link rel="stylesheet" href="eta-invoices.css?v=2" />
+  <link rel="stylesheet" href="eta-invoices.css?v=3" />
   <script src="../theme.js?v=4"></script>
   <script src="../print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -81,6 +81,7 @@
           </div>
           <div class="eta-actions">
             <button id="exportBtn" class="btn" type="button">Export Excel</button>
+            <button id="saveAllBtn" class="btn" type="button" disabled>Save PDFs to server</button>
             <button id="syncBtn" class="btn primary" type="button">Get latest invoices</button>
           </div>
         </div>
@@ -115,9 +116,15 @@
                 <th data-sort="issuer_name" class="sortable">Supplier</th>
                 <th data-sort="internal_id" class="sortable">Internal ID</th>
                 <th data-sort="type_name" class="sortable">Type</th>
-                <th data-sort="total" class="sortable num">Total (EGP)</th>
+                <th data-sort="total_sales" class="sortable num">Total sales</th>
+                <th data-sort="total_discount" class="sortable num">Total discount</th>
+                <th data-sort="net_amount" class="sortable num">Total items<br>after discount</th>
+                <th data-sort="vat_amount" class="sortable num">Value added<br>tax</th>
+                <th data-sort="wht_amount" class="sortable num">Withholding<br>tax</th>
+                <th data-sort="extra_discount" class="sortable num">Extra invoice<br>discount</th>
+                <th data-sort="total" class="sortable num">Total amount</th>
                 <th data-sort="status" class="sortable">Status</th>
-                <th class="center">PDF</th>
+                <th data-sort="pdf_saved_at" class="sortable center">PDF</th>
               </tr>
             </thead>
             <tbody id="rows"></tbody>
@@ -134,7 +141,7 @@
   </main>
 
   <script src="../auth.js?v=21"></script>
-  <script type="module" src="eta-invoices.js?v=3"></script>
+  <script type="module" src="eta-invoices.js?v=4"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>

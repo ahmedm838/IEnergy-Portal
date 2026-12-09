@@ -15,6 +15,11 @@
 //                                 30-day windows (ETA's limit) and stops
 //                                 before the function's time runs out,
 //                                 returning `resume` to call again with.
+//   { action: 'details' }         Reads the full document of every invoice
+//                                 whose amounts are not in yet (VAT,
+//                                 withholding tax, extra discount...) and
+//                                 writes them to eta_invoices. Stops before
+//                                 the time runs out; returns `left`.
 //   { action: 'pdf', uuid }       ETA's own printout of one document,
 //                                 fetched at that moment and passed
 //                                 straight through. Nothing is stored.
@@ -264,6 +269,143 @@ async function sync(admin: ReturnType<typeof createClient>, userId: string, from
 }
 
 // ---------------------------------------------------------------------
+// Details: the amounts on the printout's summary, from the document
+// ---------------------------------------------------------------------
+type Amounts = {
+  total_sales: number | null, total_discount: number | null, net_amount: number | null,
+  vat_amount: number, wht_amount: number, other_taxes: number,
+  extra_discount: number | null, total: number | null,
+}
+
+const n = (v: unknown) => {
+  if (v == null || v === '') return null
+  const x = Number(v)
+  return Number.isFinite(x) ? x : null
+}
+
+// An XML document (some issuers submit XML), read for the few tags needed.
+function fromXml(xml: string): Record<string, unknown> {
+  const tag = (name: string) => {
+    const m = xml.match(new RegExp(`<(?:\\w+:)?${name}>\\s*([^<]*?)\\s*</(?:\\w+:)?${name}>`, 'i'))
+    return m ? m[1] : null
+  }
+  const out: Record<string, unknown> = {
+    totalSalesAmount: tag('totalSalesAmount'), totalDiscountAmount: tag('totalDiscountAmount'),
+    netAmount: tag('netAmount'), totalAmount: tag('totalAmount'), extraDiscountAmount: tag('extraDiscountAmount'),
+  }
+  // Document-level taxTotals only: cut before the first invoice line.
+  const head = xml.split(/<(?:\w+:)?invoiceLines?\b/i)[0]
+  const block = head.match(/<(?:\w+:)?taxTotals>([\s\S]*?)<\/(?:\w+:)?taxTotals>/i)
+  const totals: { taxType: string, amount: string }[] = []
+  if (block) {
+    for (const m of block[1].matchAll(/<(?:\w+:)?taxTotal>([\s\S]*?)<\/(?:\w+:)?taxTotal>/gi)) {
+      const t = m[1].match(/<(?:\w+:)?taxType>\s*([^<]*?)\s*</i)
+      const a = m[1].match(/<(?:\w+:)?amount>\s*([^<]*?)\s*</i)
+      if (t && a) totals.push({ taxType: t[1], amount: a[1] })
+    }
+  }
+  out.taxTotals = totals
+  return out
+}
+
+// The document, wherever ETA put it: as fields of the answer, as an
+// object under `document`, or as the submitted JSON / XML text there.
+function docOf(body: Record<string, unknown>): Record<string, unknown> {
+  let d: unknown = body.document
+  if (typeof d === 'string') {
+    const t = d.trim()
+    if (t.startsWith('<')) d = fromXml(t)
+    else { try { d = JSON.parse(t) } catch (_) { d = null } }
+  }
+  if (d && typeof d === 'object') {
+    // Some answers wrap it again: { documents: [ {...} ] }
+    const inner = (d as Record<string, unknown>).documents
+    if (Array.isArray(inner) && inner.length) d = inner[0]
+    return { ...body, ...(d as Record<string, unknown>) }
+  }
+  return body
+}
+
+function amountsOf(body: Record<string, unknown>): Amounts | null {
+  const d = docOf(body)
+  const pick = (...keys: string[]) => {
+    for (const k of keys) { const v = n(d[k]); if (v != null) return v }
+    return null
+  }
+  const total = pick('totalAmount', 'total')
+  const sales = pick('totalSalesAmount', 'totalSales')
+  if (total == null && sales == null) return null
+  let vat = 0, wht = 0, other = 0
+  const taxes = Array.isArray(d.taxTotals) ? d.taxTotals as Record<string, unknown>[] : []
+  for (const t of taxes) {
+    const type = String(t.taxType ?? '').trim().toUpperCase()
+    const amount = Math.abs(n(t.amount) ?? 0)
+    if (type === 'T1') vat += amount
+    else if (type === 'T4') wht += amount
+    else other += amount
+  }
+  return {
+    total_sales: sales,
+    total_discount: pick('totalDiscountAmount', 'totalDiscount'),
+    net_amount: pick('netAmount'),
+    vat_amount: vat, wht_amount: wht, other_taxes: other,
+    extra_discount: pick('extraDiscountAmount') ?? 0,
+    total,
+  }
+}
+
+async function readAmounts(uuid: string): Promise<Amounts | null> {
+  // Details first (works for every status); the raw document if refused.
+  for (const path of [`/api/v1.0/documents/${uuid}/details`, `/api/v1.0/documents/${uuid}/raw`]) {
+    const res = await etaGet(path)
+    if (!res.ok) { await res.body?.cancel(); continue }
+    const body = await res.json().catch(() => null)
+    if (body && typeof body === 'object') {
+      const a = amountsOf(body as Record<string, unknown>)
+      if (a) return a
+    }
+  }
+  return null
+}
+
+async function details(admin: ReturnType<typeof createClient>) {
+  const started = Date.now()
+  const { data: todo, error } = await admin.from('eta_invoices').select('uuid')
+    .is('details_at', null).order('date_received', { ascending: false }).limit(400)
+  if (error) throw error
+  const queue = (todo || []).map((r: { uuid: string }) => r.uuid)
+  let done = 0, failed = 0
+  const failedIds: string[] = []
+  // A few at a time; etaGet already waits when ETA says slow down.
+  const worker = async () => {
+    while (queue.length && Date.now() - started < TIME_BUDGET_MS - 10_000) {
+      const uuid = queue.shift()!
+      try {
+        const a = await readAmounts(uuid)
+        // A figure ETA left out keeps the search's value rather than
+        // being blanked.
+        const patch = a
+          ? { ...Object.fromEntries(Object.entries(a).filter(([, v]) => v != null)), details_at: new Date().toISOString() }
+          // ETA gave nothing readable: mark it read so it is not asked
+          // for forever. The search's own amounts stay.
+          : { details_at: new Date().toISOString() }
+        const { error: e } = await admin.from('eta_invoices').update(patch).eq('uuid', uuid)
+        if (e) throw e
+        if (a) done++; else { failed++; failedIds.push(uuid) }
+      } catch (e) {
+        failed++
+        failedIds.push(uuid)
+        console.error('details', uuid, e)
+      }
+      await sleep(250)
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  const { count } = await admin.from('eta_invoices').select('uuid', { count: 'exact', head: true }).is('details_at', null)
+  return { done, failed, failedIds: failedIds.slice(0, 20), left: count ?? 0 }
+}
+
+// ---------------------------------------------------------------------
 // PDF
 // ---------------------------------------------------------------------
 async function pdf(uuid: string): Promise<Response> {
@@ -303,6 +445,7 @@ Deno.serve(async (req) => {
   try {
     if (body.action === 'pdf') return await pdf(String(body.uuid || ''))
     if (body.action === 'sync') return json(await sync(admin, userData.user.id, body.from || undefined))
+    if (body.action === 'details') return json(await details(admin))
     return json({ error: 'Unknown action.' }, 400)
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
