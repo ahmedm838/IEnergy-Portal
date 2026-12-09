@@ -183,14 +183,24 @@ function pdfCell(r) {
   open.type = 'button'
   open.title = 'Open ETA\'s PDF of this document'
   open.addEventListener('click', () => getPdf(r, 'open', open))
-  const save = el('button', 'btn', 'Save')
-  save.type = 'button'
-  save.title = 'Download the PDF'
-  save.addEventListener('click', () => getPdf(r, 'save', save))
-  box.append(open, save)
-  td.append(mark, box)
+  box.append(mark, open)
+  td.append(box)
   return td
 }
+
+/* The first 4 columns stay in place when the table scrolls sideways:
+   each is sticky, offset by the widths of the ones before it. */
+const FROZEN = 4
+function freezeColumns() {
+  const table = $('table')
+  const heads = [...table.querySelectorAll('thead th')].slice(0, FROZEN)
+  let left = 0
+  heads.forEach((th, i) => {
+    table.style.setProperty(`--freeze-${i + 1}`, `${left}px`)
+    left += th.getBoundingClientRect().width
+  })
+}
+window.addEventListener('resize', () => { if (supabase) freezeColumns() })
 
 /* An amount; blank (—) when ETA's document has not been read for it yet. */
 function amountCell(r, key) {
@@ -233,8 +243,9 @@ function draw() {
   foot.innerHTML = ''
   if (list.length) {
     const tr = el('tr')
-    const label = el('td', null, `${list.length.toLocaleString('en-US')} documents`); label.colSpan = 6
-    tr.append(label)
+    // The label spans the 4 frozen columns only, so it stays put with them.
+    const label = el('td', 'eta-foot-label', `${list.length.toLocaleString('en-US')} documents`); label.colSpan = 4
+    tr.append(label, el('td'), el('td'))
     for (const a of AMOUNTS) tr.append(el('td', 'num', money.format(list.reduce((s, r) => s + (Number(r[a.key]) || 0), 0))))
     const note = el('td', null, 'all statuses'); note.colSpan = 2
     tr.append(note)
@@ -243,6 +254,7 @@ function draw() {
   const more = $('moreBtn')
   more.hidden = list.length <= state.shown
   more.textContent = `Show more (${(list.length - state.shown).toLocaleString('en-US')} left)`
+  freezeColumns()
   document.querySelectorAll('th.sortable').forEach((th) => {
     th.classList.toggle('sorted-asc', th.dataset.sort === state.sort.key && state.sort.dir === 1)
     th.classList.toggle('sorted-desc', th.dataset.sort === state.sort.key && state.sort.dir === -1)
