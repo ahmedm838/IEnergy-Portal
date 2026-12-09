@@ -18,8 +18,9 @@
 //   { action: 'details' }         Reads the full document of every invoice
 //                                 whose amounts are not in yet (VAT,
 //                                 withholding tax, extra discount...) and
-//                                 writes them to eta_invoices. Stops before
-//                                 the time runs out; returns `left`.
+//                                 writes them to eta_invoices, a small
+//                                 batch per call (a long call is cut off
+//                                 by the platform); returns `left`.
 //   { action: 'pdf', uuid }       ETA's own printout of one document,
 //                                 fetched at that moment and passed
 //                                 straight through. Nothing is stored.
@@ -48,6 +49,7 @@ const WINDOW_DAYS = 30            // ETA: at most 30 days between From and To
 const OVERLAP_DAYS = 3
 const TIME_BUDGET_MS = 110_000    // stop and hand back `resume` before the platform limit
 const THROTTLE_MS = 2_100         // ETA: one search per 2 seconds per taxpayer
+const DETAILS_BATCH = 12          // invoices read per 'details' call
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -371,14 +373,14 @@ async function readAmounts(uuid: string): Promise<Amounts | null> {
 async function details(admin: ReturnType<typeof createClient>) {
   const started = Date.now()
   const { data: todo, error } = await admin.from('eta_invoices').select('uuid')
-    .is('details_at', null).order('date_received', { ascending: false }).limit(400)
+    .is('details_at', null).order('date_received', { ascending: false }).limit(DETAILS_BATCH)
   if (error) throw error
   const queue = (todo || []).map((r: { uuid: string }) => r.uuid)
   let done = 0, failed = 0
   const failedIds: string[] = []
   // A few at a time; etaGet already waits when ETA says slow down.
   const worker = async () => {
-    while (queue.length && Date.now() - started < TIME_BUDGET_MS - 10_000) {
+    while (queue.length && Date.now() - started < 40_000) {
       const uuid = queue.shift()!
       try {
         const a = await readAmounts(uuid)
@@ -397,10 +399,10 @@ async function details(admin: ReturnType<typeof createClient>) {
         failedIds.push(uuid)
         console.error('details', uuid, e)
       }
-      await sleep(250)
+      await sleep(150)
     }
   }
-  await Promise.all([worker(), worker(), worker()])
+  await Promise.all([worker(), worker()])
   const { count } = await admin.from('eta_invoices').select('uuid', { count: 'exact', head: true }).is('details_at', null)
   return { done, failed, failedIds: failedIds.slice(0, 20), left: count ?? 0 }
 }

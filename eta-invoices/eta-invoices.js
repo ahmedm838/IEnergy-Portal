@@ -306,19 +306,46 @@ async function syncLatest() {
 async function readDetails(btn) {
   let done = 0, left = state.rows.filter((r) => !r.details_at).length
   if (!left) return { done, left }
-  for (let round = 0; round < 30 && left; round++) {
+  // Small batches, one call each: a long call is cut off by Supabase.
+  let errors = 0, stuck = 0
+  for (let round = 0; round < 300 && left; round++) {
     btn.textContent = `Reading amounts… (${left} left)`
-    notice(`Reading each invoice's amounts from the Tax Authority: ${left} left. The first time this takes a few minutes.`)
+    notice(`Reading each invoice's amounts from the Tax Authority: ${left} left. The first time this takes a few minutes; keep the page open.`)
     const { data, error } = await supabase.functions.invoke('eta-invoices', { body: { action: 'details' } })
-    if (error) throw new Error(await fnError(error))
+    if (error) {
+      // One failed batch is tried again; three in a row stop the run.
+      if (++errors >= 3) { await load(); draw(); throw new Error(await fnError(error)) }
+      await new Promise((r) => setTimeout(r, 3000))
+      continue
+    }
+    errors = 0
     done += data.done || 0
     const before = left
-    left = data.left || 0
-    if (left >= before && !(data.done || data.failed)) break // no progress
+    left = data.left ?? left
+    if (left >= before) { if (++stuck >= 3) break } else stuck = 0
+    // Show the amounts as they come in.
+    if (round % 5 === 4) { await load(); draw() }
   }
   await load()
   draw()
   return { done, left }
+}
+
+async function catchUpDetails() {
+  const btn = $('syncBtn')
+  const label = btn.textContent
+  btn.disabled = true
+  try {
+    const read = await readDetails(btn)
+    notice(read.left
+      ? `Amounts read for ${read.done} invoices; ${read.left} still to read — reload the page or press Get latest invoices.`
+      : `Amounts read for ${read.done} invoice${read.done === 1 ? '' : 's'}.`, read.left ? 'error' : 'ok')
+  } catch (err) {
+    notice(`Could not read the invoices' amounts: ${err.message || err}`, 'error')
+  } finally {
+    btn.disabled = false
+    btn.textContent = label
+  }
 }
 
 /* The caller's sign-in token, for the cPanel PHP endpoint. */
@@ -580,6 +607,9 @@ async function onAuthed() {
   })
   $('moreBtn').addEventListener('click', () => { state.shown += PAGE_SIZE; draw() })
   $('syncBtn').addEventListener('click', syncLatest)
+  // Amounts not read yet (new invoices, or a run that stopped): read
+  // them now, without waiting for a button.
+  if (state.rows.some((r) => !r.details_at)) catchUpDetails()
   $('exportBtn').addEventListener('click', exportExcel)
   $('saveAllBtn').addEventListener('click', (e) => saveAll(e.currentTarget))
   document.querySelectorAll('th.sortable').forEach((th) => th.addEventListener('click', () => {
