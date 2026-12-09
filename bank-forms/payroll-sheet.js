@@ -20,7 +20,7 @@
    workspace's memory; nothing is saved.
 
    Payroll taxes drafts already filed this year (01 ... 12 for the monthly
-   drafts, 01-1, 01-2 ... for additional ones) can be uploaded too. The month's
+   drafts, 01-1, 01-2 ... for additional ones) come from the ETA payroll portal. The month's
    salary tax is then worked out year to date from them (tax-drafts.js) and
    replaces the Taxes row of the payroll formulas, so net, paid, the
    transfer sheet and the taxes draft all follow it. They are held in the
@@ -547,7 +547,7 @@ function renderPayroll(){
   $('payrollCount').textContent = rows.length + ' employees';
   const s = settings;
   const ytdNote = draftIndex
-    ? ` Salary tax worked out year to date from ${draftIndex.files.length} uploaded draft${draftIndex.files.length === 1 ? '' : 's'} (${draftIndex.files.map(f => f.name).join(', ')}), replacing the Taxes formula; martyrs’ fund on this month’s basic payroll.`
+    ? ` Salary tax worked out year to date from ${draftIndex.files.length} ETA draft${draftIndex.files.length === 1 ? '' : 's'} (${draftIndex.files.map(f => f.name).join(', ')}), replacing the Taxes formula; martyrs’ fund on this month’s basic payroll.`
     : '';
   $('calcNote').textContent = `Payroll formulas from Settings > Payroll, with the Settings values: employee S.I. ${s.empRatePct}%, company S.I. ${s.comRatePct}%, personal exemption ${s.exemption.toLocaleString('en-US')} a year, late grace ${s.lateGrace} h.` + ytdNote + (s.formulasNote ? ' ' + s.formulasNote : '') + (state.settingsNote ? ' ' + state.settingsNote : '');
   renderYtd(rows);
@@ -974,25 +974,6 @@ function printDebit(){
 
 /* ---------- payroll taxes drafts ---------- */
 const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-async function takeDrafts(files){
-  const added = [], failed = [];
-  for (const file of files){
-    const named = TD.parseName(file.name);
-    if (!named){ failed.push(`${file.name}: name it 01 to 12 for a monthly draft, or 01-1, 01-2 … for an additional one`); continue; }
-    try {
-      const rows = TD.readDraft(await readBook(file));
-      // the same file name again replaces the one uploaded before
-      state.drafts.files = state.drafts.files.filter(f => f.name !== file.name);
-      state.drafts.files.push(Object.assign({ name: file.name, rows }, named));
-      added.push(file.name);
-    } catch(e){ failed.push(`${file.name}: ${e.message}`); }
-  }
-  state.drafts.files.sort(TD.fileOrder);
-  refresh();
-  if (failed.length) flash('Not read — ' + failed.join(' · '));
-  else if (added.length) flash(`Read ${added.length} draft${added.length === 1 ? '' : 's'}.`);
-}
-
 /* Get past payroll drafts from ETA: the eta-payroll-drafts edge function
    signs in to the ETA payroll portal with the login saved in Settings and
    returns the payroll year's submitted monthly forms with every employee row
@@ -1049,8 +1030,8 @@ function renderDrafts(){
   $('draftListWrap').hidden = !files.length;
   $('useDrafts').checked = state.drafts.use;
   const used = files.filter(f => TD.usage(f, month).used);
-  $('draftState').textContent = !files.length ? 'No drafts uploaded: the Taxes formula in Settings > Payroll is used for this month alone.'
-    : `${files.length} draft${files.length === 1 ? '' : 's'} uploaded, ${used.length} used for ${MONTHS_EN[month - 1]}` + (state.drafts.use ? '.' : ' (switched off: the Taxes formula is used).');
+  $('draftState').textContent = !files.length ? 'No drafts yet: click Get past payroll drafts from ETA. Until then the Taxes formula in Settings > Payroll is used for this month alone.'
+    : `${files.length} draft${files.length === 1 ? '' : 's'} from ETA, ${used.length} used for ${MONTHS_EN[month - 1]}` + (state.drafts.use ? '.' : ' (switched off: the Taxes formula is used).');
   const t = $('tblDrafts'); t.replaceChildren();
   if (!files.length){ $('draftPeople').hidden = true; return; }
   const hr = el('tr');
@@ -1380,21 +1361,6 @@ async function boot(){
     refresh();
     loadExtras();
   });
-  {
-    const drop = $('dropDrafts'), input = $('fileDrafts');
-    const take = async list => {
-      const files = Array.from(list || []);
-      if (!files.length) return;
-      drop.classList.add('busy');
-      try { await takeDrafts(files); }
-      catch(e){ flash(e.message); }
-      finally { drop.classList.remove('busy'); input.value = ''; }
-    };
-    input.addEventListener('change', () => take(input.files));
-    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-    drop.addEventListener('drop', e => take(e.dataTransfer.files));
-  }
   $('useDrafts').addEventListener('change', () => { state.drafts.use = $('useDrafts').checked; refresh(); });
   $('btnFetchDrafts').addEventListener('click', fetchDrafts);
   $('btnClearDrafts').addEventListener('click', () => { state.drafts.files = []; refresh(); flash('Drafts cleared.'); });

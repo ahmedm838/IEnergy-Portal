@@ -44,16 +44,12 @@
 
   <section class="step-block">
     <h2 class="step">2 &middot; Payroll taxes drafts this year</h2>
-    <label class="drop wide" id="dropDrafts">
-      <input type="file" id="fileDrafts" accept=".csv,.xlsx,.xls" multiple hidden>
-      <b>Monthly and additional payroll taxes drafts</b>
-      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and each additional draft for the month with its number after a dash &mdash; <i>01-1</i> is January&rsquo;s first additional draft, <i>01-2</i> its second, <i>02-1</i> February&rsquo;s first &hellip; Additional drafts of this month and earlier months all count, in their number&rsquo;s order. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their TC530 less TC540 when the file has it). Columns are read by the form&rsquo;s codes or, when a file has none, by its Arabic column titles. The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
-      <span id="draftState" role="status"></span>
-    </label>
+    <p class="hint">This year&rsquo;s monthly and additional payroll tax forms come straight from the ETA payroll portal, with the login saved in Settings &rsaquo; Payroll &rsaquo; ETA payroll portal. Basic forms come in as <i>01</i>, <i>02</i> &hellip;, additional ones as <i>01-1</i>, <i>01-2</i> &hellip; in the order ETA received them. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier taxable income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted on the earlier forms (TC530 less TC540, never below zero). The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</p>
     <div class="masterTools" id="etaDraftTools">
-      <button id="btnFetchDrafts" type="button" class="mini">Get past payroll drafts from ETA</button>
-      <span class="hint" id="etaDraftState">Reads this year&rsquo;s submitted monthly payroll tax forms straight from the ETA payroll portal, with the login saved in Settings &rsaquo; Payroll &rsaquo; ETA payroll portal, in place of uploading them. Basic forms come in as <i>01</i>, <i>02</i> &hellip;, additional ones as <i>01-1</i>, <i>01-2</i> &hellip; in the order ETA received them.</span>
+      <button id="btnFetchDrafts" type="button">Get past payroll drafts from ETA</button>
+      <span class="hint" id="etaDraftState"></span>
     </div>
+    <p class="hint" id="draftState" role="status"></p>
     <div class="masterTools" hidden id="draftTools">
       <label class="checkline"><input type="checkbox" id="useDrafts" checked> Work out this month&rsquo;s salary tax from the drafts (year to date)</label>
       <button id="btnClearDrafts" type="button" class="mini">Clear drafts</button>
@@ -100,7 +96,7 @@
 
     <details class="ytd" id="ytdSection" hidden>
       <summary>Salary tax year to date <span class="count" id="ytdCount"></span></summary>
-      <p class="hint">How each employee&rsquo;s salary tax in the payroll sheet was reached from the uploaded drafts. A negative tax is a refund from the settlement of earlier months.</p>
+      <p class="hint">How each employee&rsquo;s salary tax in the payroll sheet was reached from the ETA drafts. When the tax due to date is less than what was already paid, this month&rsquo;s tax is 0, as in the Tax Authority&rsquo;s system.</p>
       <div class="tablewrap"><table id="tblYtd"></table></div>
     </details>
 
@@ -149,7 +145,7 @@
 <script src="tax-drafts.js?v=111"></script>
 <script src="table-tools.js?v=105"></script>
 <script src="../payslip-template.js?v=10"></script>
-<script src="payroll-sheet.js?v=112"></script>
+<script src="payroll-sheet.js?v=113"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>
