@@ -439,6 +439,122 @@ function pdfName(r) {
   return (parts.join(' - ') || r.uuid) + '.pdf'
 }
 
+/* One invoice's PDF as a Blob: the server's saved copy when there is
+   one, otherwise ETA's printout through the edge function. */
+async function fetchPdf(r) {
+  // Fetched directly rather than through functions.invoke: the client
+  // library reads any reply that is not JSON or octet-stream as text,
+  // which mangles a PDF's bytes (viewers then call it password protected).
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Your session has expired. Sign in again.')
+  let res = r.pdf_saved_at
+    ? await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { headers: await authHeaders() }).catch(() => null)
+    : null
+  if (!res || !res.ok) res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      apikey: supabase.supabaseKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action: 'pdf', uuid: r.uuid }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || `HTTP ${res.status}`)
+  }
+  return res.blob()
+}
+
+/* pdf-lib, the copy Bank forms already carries, loaded on first use. */
+let pdfLibLoading = null
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib)
+  pdfLibLoading = pdfLibLoading || new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = '../bank-forms/vendor/pdf-lib.min.js'
+    s.onload = () => resolve(window.PDFLib)
+    s.onerror = () => { pdfLibLoading = null; reject(new Error('Could not load the PDF tools. Check the connection and try again.')) }
+    document.head.append(s)
+  })
+  return pdfLibLoading
+}
+
+/* Print invoices: every invoice the filters show, in the table's order,
+   put together into one PDF and sent to the print dialog. Saved copies
+   come from the server; the rest from ETA. One that cannot be had is
+   left out and named afterwards. */
+const PAGE_TITLE = document.title
+async function printInvoices() {
+  const list = sorted(filtered())
+  if (!list.length) { notice('No invoices match the filters, so there is nothing to print.', 'error'); return }
+  if (list.length > 150 && !confirm(`Print ${list.length.toLocaleString('en-US')} invoices in one PDF? This can take several minutes. Use the filters to print fewer.`)) return
+  const btn = $('printBtn')
+  const label = btn.textContent
+  btn.disabled = true
+  try {
+    const { PDFDocument } = await loadPdfLib()
+    const parts = new Array(list.length)
+    const failed = []
+    let next = 0, got = 0
+    // A few at a time; the parts keep the table's order.
+    const worker = async () => {
+      while (next < list.length) {
+        const i = next++
+        const r = list[i]
+        try {
+          parts[i] = await (await fetchPdf(r)).arrayBuffer()
+        } catch (err) {
+          failed.push(`${r.internal_id || r.uuid} (${err.message || err})`)
+        }
+        got++
+        btn.textContent = `Preparing… ${got} of ${list.length}`
+        notice(`Collecting the invoices' PDFs: ${got} of ${list.length}.`)
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    if (!parts.some(Boolean)) throw new Error(failed[0] || 'no PDF could be fetched')
+
+    btn.textContent = 'Building PDF…'
+    const out = await PDFDocument.create()
+    for (const [i, bytes] of parts.entries()) {
+      if (!bytes) continue
+      try {
+        const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+        const pages = await out.copyPages(doc, doc.getPageIndices())
+        pages.forEach((p) => out.addPage(p))
+      } catch (_) {
+        failed.push(`${list[i].internal_id || list[i].uuid} (unreadable PDF)`)
+      }
+    }
+    const blob = new Blob([await out.save()], { type: 'application/pdf' })
+    const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo' }).replace(/\//g, '-')
+    // "Save as PDF" in the print dialog names the file after the page title.
+    document.title = `ETA Invoices ${today} (${list.length - failed.length})`
+    const url = URL.createObjectURL(blob)
+    const frame = $('printFrame')
+    frame.onload = () => {
+      try {
+        frame.contentWindow.focus()
+        frame.contentWindow.print()
+      } catch (_) {
+        window.open(url, '_blank')
+      }
+      setTimeout(() => { URL.revokeObjectURL(url); document.title = PAGE_TITLE }, 120000)
+    }
+    frame.src = url
+    const printed = list.length - failed.length
+    notice(failed.length
+      ? `${printed} invoice${printed === 1 ? '' : 's'} sent to print. Left out (${failed.length}): ${failed.slice(0, 10).join(', ')}${failed.length > 10 ? '…' : ''}`
+      : `${printed} invoice${printed === 1 ? '' : 's'} sent to print as one PDF.`, failed.length ? 'error' : 'ok')
+  } catch (err) {
+    notice(`Could not print the invoices: ${err.message || err}`, 'error')
+  } finally {
+    btn.disabled = false
+    btn.textContent = label
+  }
+}
+
 async function getPdf(r, how, btn) {
   // A window opened now, while the click still counts, so a phone's
   // popup blocker lets it through; it gets the PDF when it arrives.
@@ -451,29 +567,7 @@ async function getPdf(r, how, btn) {
   btn.textContent = '…'
   notice('')
   try {
-    // Fetched directly rather than through functions.invoke: the client
-    // library reads any reply that is not JSON or octet-stream as text,
-    // which mangles a PDF's bytes (viewers then call it password protected).
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('Your session has expired. Sign in again.')
-    // Saved on the server: read that copy, no call to ETA.
-    let res = r.pdf_saved_at
-      ? await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { headers: await authHeaders() }).catch(() => null)
-      : null
-    if (!res || !res.ok) res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        apikey: supabase.supabaseKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ action: 'pdf', uuid: r.uuid }),
-    })
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      throw new Error(body.error || `HTTP ${res.status}`)
-    }
-    const blob = await res.blob()
+    const blob = await fetchPdf(r)
     const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
     if (how === 'open') {
       if (win) win.location.href = url
@@ -623,6 +717,7 @@ async function onAuthed() {
   // them now, without waiting for a button.
   if (state.rows.some((r) => !r.details_at)) catchUpDetails()
   $('exportBtn').addEventListener('click', exportExcel)
+  $('printBtn').addEventListener('click', printInvoices)
   $('saveAllBtn').addEventListener('click', (e) => saveAll(e.currentTarget))
   document.querySelectorAll('th.sortable').forEach((th) => th.addEventListener('click', () => {
     const key = th.dataset.sort

@@ -81,6 +81,7 @@
           </div>
           <div class="eta-actions">
             <button id="exportBtn" class="btn" type="button">Export Excel</button>
+            <button id="printBtn" class="btn" type="button" title="Print the invoices the filters show, as one PDF">Print invoices</button>
             <button id="saveAllBtn" class="btn" type="button" disabled>Save PDFs to server</button>
             <button id="syncBtn" class="btn primary" type="button">Get latest invoices</button>
           </div>
@@ -140,8 +141,12 @@
     </div>
   </main>
 
+  <!-- Print invoices loads the combined PDF here and prints it. -->
+  <iframe id="printFrame" title="Print" aria-hidden="true" tabindex="-1"
+          style="position:fixed;width:1px;height:1px;left:-9999px;top:0;border:0;opacity:0;pointer-events:none"></iframe>
+
   <script src="../auth.js?v=21"></script>
-  <script type="module" src="eta-invoices.js?v=6"></script>
+  <script type="module" src="eta-invoices.js?v=7"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>
