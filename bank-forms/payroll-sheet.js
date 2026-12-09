@@ -993,6 +993,56 @@ async function takeDrafts(files){
   else if (added.length) flash(`Read ${added.length} draft${added.length === 1 ? '' : 's'}.`);
 }
 
+/* Get past payroll drafts from ETA: the eta-payroll-drafts edge function
+   signs in to the ETA payroll portal with the login saved in Settings and
+   returns the payroll year's submitted monthly forms with every employee row
+   in the form's codes. Each is read exactly as an uploaded draft would be,
+   named the way the uploads are: the month's basic form(s) "01 ETA <form>",
+   its additional forms "01-1 ETA <form>", "01-2 ..." in the order ETA
+   received them. The fetched forms replace whatever drafts were in the list,
+   so nothing is counted twice. */
+async function fetchDrafts(){
+  const btn = $('btnFetchDrafts'), note = $('etaDraftState');
+  const year = Number((state.portal ? state.portal.period.to : currentPeriod().to).slice(0, 4));
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = `Getting ${year} drafts from ETA…`;
+  try {
+    const supabase = await window.PAYROLL.client();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Your session has expired. Sign in again.');
+    const res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-payroll-drafts`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: supabase.supabaseKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    const forms = body.forms || [];
+    if (!forms.length) throw new Error(`ETA has no submitted monthly payroll tax forms for ${year}.`);
+    const seq = {}, files = [], short = [];
+    for (const f of forms){
+      const mm = String(f.month).padStart(2, '0');
+      let name;
+      if (f.payType === 2){ seq[mm] = (seq[mm] || 0) + 1; name = `${mm}-${seq[mm]} ETA ${f.formNo}`; }
+      else name = `${mm} ETA ${f.formNo}`;
+      const sheet = XLSX.utils.aoa_to_sheet([f.codes, ...f.rows]);
+      const rows = TD.readDraft({ SheetNames: ['Draft'], Sheets: { Draft: sheet } });
+      files.push(Object.assign({ name, rows, eta: { formNo: f.formNo, received: f.received } }, TD.parseName(name)));
+      if (f.expected && rows.length < f.expected) short.push(`${name}: ${rows.length} of ${f.expected} employees`);
+    }
+    state.drafts.files = files.sort(TD.fileOrder);
+    refresh();
+    const when = new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    note.textContent = `Got ${files.length} form${files.length === 1 ? '' : 's'} for ${year} from ETA on ${when}.` + (short.length ? ' Some forms came back short — ' + short.join(' · ') : '');
+    flash(`Got ${files.length} payroll tax form${files.length === 1 ? '' : 's'} for ${year} from ETA.`);
+  } catch(e){
+    note.textContent = 'ETA: ' + e.message;
+    flash('Could not get the drafts from ETA — ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = label;
+  }
+}
+
 function renderDrafts(){
   const files = state.drafts.files, month = payrollMonth();
   $('draftTools').hidden = !files.length;
@@ -1346,6 +1396,7 @@ async function boot(){
     drop.addEventListener('drop', e => take(e.dataTransfer.files));
   }
   $('useDrafts').addEventListener('change', () => { state.drafts.use = $('useDrafts').checked; refresh(); });
+  $('btnFetchDrafts').addEventListener('click', fetchDrafts);
   $('btnClearDrafts').addEventListener('click', () => { state.drafts.files = []; refresh(); flash('Drafts cleared.'); });
   $('periodSelect').addEventListener('change', loadPortal);
   $('btnReload').addEventListener('click', loadPortal);
