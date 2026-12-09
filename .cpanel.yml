@@ -29,7 +29,7 @@ deployment:
 
     # The portal's own pages and assets.
     - /bin/cp -R index.html auth.js dashboard.js theme.js print-stamp.js home.css responsive.css payroll-formulas.js $DEPLOYPATH
-    - /bin/cp -R favicon.ico favicon.png logo.png logo-mark.png $DEPLOYPATH
+    - /bin/cp -R favicon.ico favicon.png apple-touch-icon.png logo.png logo-mark.png $DEPLOYPATH
     - /bin/cp -R .htaccess $DEPLOYPATH
     - /bin/cp -R contacts-list company-structure salary-calculator company-policy $DEPLOYPATH
     - /bin/cp -R hr-documents employee-documents form-designer employee-database $DEPLOYPATH
