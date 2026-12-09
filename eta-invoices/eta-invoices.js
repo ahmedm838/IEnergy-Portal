@@ -263,6 +263,7 @@ async function getPdf(r, how, btn) {
   const label = btn.textContent
   btn.disabled = true
   btn.textContent = '…'
+  notice('')
   try {
     const { data, error } = await supabase.functions.invoke('eta-invoices', { body: { action: 'pdf', uuid: r.uuid } })
     if (error) throw new Error(await fnError(error))

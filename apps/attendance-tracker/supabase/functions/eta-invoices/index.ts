@@ -60,6 +60,23 @@ function json(body: unknown, status = 200) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+// ETA's servers sometimes drop a connection mid-handshake. A dropped
+// connection (not an HTTP error) is tried again up to three more times.
+async function fetchRetry(url: string, init: RequestInit): Promise<Response> {
+  let last: unknown
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await fetch(url, init)
+    } catch (e) {
+      last = e
+      await sleep(600 * (attempt + 1))
+    }
+  }
+  const host = new URL(url).host
+  console.error(`ETA unreachable (${host}):`, last)
+  throw new Error(`Could not reach the Tax Authority (${host}). Their server may be busy; try again in a minute.`)
+}
+
 // ---------------------------------------------------------------------
 // ETA access token (OAuth client credentials). Kept for its lifetime in
 // this function instance, so a burst of PDF downloads signs in once.
@@ -73,18 +90,24 @@ async function etaToken(): Promise<string> {
   if (!id || !secret) {
     throw new Error('The ETA API credentials are not set yet. Add ETA_CLIENT_ID and ETA_CLIENT_SECRET in Supabase > Edge Functions > Secrets.')
   }
-  const res = await fetch(`${ETA_ID_URL}/connect/token`, {
+  // Credentials in the form body only: ETA's identity server refuses a
+  // request that also carries them in a Basic header (two client
+  // authentication methods at once).
+  const res = await fetchRetry(`${ETA_ID_URL}/connect/token`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: 'Basic ' + btoa(`${id}:${secret}`),
-    },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: id.trim(),
+      client_secret: secret.trim(),
+    }),
   })
-  const body = await res.json().catch(() => ({}))
+  const text = await res.text().catch(() => '')
+  let body: Record<string, string> = {}
+  try { body = JSON.parse(text) } catch (_) { /* not JSON */ }
   if (!res.ok || !body.access_token) {
-    const why = body.error_description || body.error || `HTTP ${res.status}`
-    throw new Error(`ETA refused the sign-in (${why}). Check the Client ID and Client Secret.`)
+    const why = [body.error, body.error_description].filter(Boolean).join(': ') || `HTTP ${res.status} ${text.slice(0, 200)}`.trim()
+    throw new Error(`ETA refused the sign-in (${why}). Check the Client ID and Client Secret in Supabase.`)
   }
   const life = Math.max(60, Number(body.expires_in) || 3600)
   tokenCache = { token: body.access_token, until: Date.now() + (life - 60) * 1000 }
@@ -93,7 +116,7 @@ async function etaToken(): Promise<string> {
 
 async function etaGet(path: string, accept = 'application/json'): Promise<Response> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(`${ETA_API_URL}${path}`, {
+    const res = await fetchRetry(`${ETA_API_URL}${path}`, {
       headers: { Authorization: `Bearer ${await etaToken()}`, Accept: accept, 'Accept-Language': 'en' },
     })
     if (res.status === 401 && attempt === 0) { tokenCache = null; continue }
