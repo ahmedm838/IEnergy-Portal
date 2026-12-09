@@ -480,6 +480,17 @@ function loadPdfLib() {
   return pdfLibLoading
 }
 
+/* pdf.js (kept in vendor/), to read ETA's encrypted printouts. */
+const PRINT_SCALE = 2 // about 144 dpi: sharp on paper, a sane file size
+let pdfJsLoading = null
+function loadPdfJs() {
+  pdfJsLoading = pdfJsLoading || import('../vendor/pdfjs-4.10.38/pdf.min.js').then((m) => {
+    m.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs-4.10.38/pdf.worker.min.js', import.meta.url).href
+    return m
+  }).catch((e) => { pdfJsLoading = null; throw e })
+  return pdfJsLoading
+}
+
 /* Print invoices: every invoice the filters show, in the table's order,
    put together into one PDF and sent to the print dialog. Saved copies
    come from the server; the rest from ETA. One that cannot be had is
@@ -515,18 +526,44 @@ async function printInvoices() {
     await Promise.all([worker(), worker(), worker()])
     if (!parts.some(Boolean)) throw new Error(failed[0] || 'no PDF could be fetched')
 
-    btn.textContent = 'Building PDF…'
+    // ETA's printouts are encrypted, so their pages cannot be copied
+    // into a new PDF as they are (they came out blank). Each page is
+    // drawn by pdf.js, which can read them, and put in as a picture at
+    // print quality, at the page's own size.
+    const pdfjs = await loadPdfJs()
     const out = await PDFDocument.create()
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
     for (const [i, bytes] of parts.entries()) {
       if (!bytes) continue
+      btn.textContent = `Building PDF… ${i + 1} of ${list.length}`
+      notice(`Putting the invoices together: ${i + 1} of ${list.length}.`)
+      let doc = null
       try {
-        const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
-        const pages = await out.copyPages(doc, doc.getPageIndices())
-        pages.forEach((p) => out.addPage(p))
+        doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise
+        for (let n = 1; n <= doc.numPages; n++) {
+          const page = await doc.getPage(n)
+          const size = page.getViewport({ scale: 1 })          // points
+          const view = page.getViewport({ scale: PRINT_SCALE }) // pixels
+          canvas.width = Math.ceil(view.width)
+          canvas.height = Math.ceil(view.height)
+          ctx.fillStyle = '#fff'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          await page.render({ canvasContext: ctx, viewport: view }).promise
+          const jpg = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.9))
+          const img = await out.embedJpg(await jpg.arrayBuffer())
+          out.addPage([size.width, size.height]).drawImage(img, { x: 0, y: 0, width: size.width, height: size.height })
+          page.cleanup()
+        }
       } catch (_) {
         failed.push(`${list[i].internal_id || list[i].uuid} (unreadable PDF)`)
+      } finally {
+        if (doc) doc.destroy()
       }
+      parts[i] = null // let the memory go as it goes
     }
+    canvas.width = canvas.height = 0
+    if (!out.getPageCount()) throw new Error('none of the PDFs could be read')
     const blob = new Blob([await out.save()], { type: 'application/pdf' })
     const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo' }).replace(/\//g, '-')
     // "Save as PDF" in the print dialog names the file after the page title.
