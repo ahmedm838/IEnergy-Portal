@@ -25,9 +25,12 @@
      this month's tax       = tax due to date − tax already counted for the
                               earlier drafts
    The tax already counted for a draft is, when the file carries it (a file
-   downloaded back from the Tax Authority), its END705 (tax worked out for the
-   period), or failing that its TC530 (total tax due to date); otherwise the
-   same calculation run draft by draft.
+   downloaded back from the Tax Authority, or a form fetched from it), its
+   TC530 (total tax due to date) less TC540 (tax counted before it); otherwise
+   the same calculation run draft by draft. (END705 is the employee's net pay
+   in the Tax Authority's data, so it is not read as tax.) When a draft carries
+   TC505, the Tax Authority's own taxable income for the period, that is used
+   as the draft's taxable income.
 
    A file's columns are found by their codes (EI010, DTE160 ...) or, when it
    has no row of codes, by the form's Arabic column titles (TITLES below,
@@ -240,9 +243,15 @@ function readDraft(wb){
       siShare: blank(cell(r, 'DAE405')) ? null : num(cell(r, 'DAE405')),
       health: num(cell(r, 'DAE410')),
       exempt: DAE_EXEMPT.reduce((s, k) => s + num(cell(r, k)), 0) + funds,
-      // END705: tax worked out for the period; TC530: total tax due to date
-      tax: blank(cell(r, 'END705')) ? null : num(cell(r, 'END705')),
+      // The tax counted for this draft: TC530 (total tax due to date) less
+      // TC540 (what was counted before it). END705 is not used: in the
+      // Tax Authority's data it holds the employee's net pay, not tax.
+      tax: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')) - num(cell(r, 'TC540')),
       taxToDate: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')),
+      // the Tax Authority's own taxable income for the period (TC505), which
+      // has the monthly personal exemption (DAE430) already taken off
+      etaTaxable: blank(cell(r, 'TC505')) ? null : num(cell(r, 'TC505')),
+      personal: num(cell(r, 'DAE430')),
       // the employee's martyrs' fund deduction (NAD610), else the company's contribution line (CLD815)
       martyrs: blank(cell(r, 'NAD610')) ? num(cell(r, 'CLD815')) : num(cell(r, 'NAD610')),
     });
@@ -290,7 +299,11 @@ function buildIndex(files, month, settings){
       const si = r.siShare != null ? r.siShare : (basic && r.insured ? r.siWage * pct / 100 : 0);
       p.steps.push({
         month: f.month, kind: basic ? 'basic' : 'add', file: f.name,
-        net: r.gross - si - r.health - r.exempt,
+        // the Tax Authority's taxable income when the draft carries it (with
+        // its personal exemption put back: the exemption is taken off once,
+        // for the year, below); otherwise worked out from the columns
+        net: r.etaTaxable != null ? r.etaTaxable + (r.personal || 0) : r.gross - si - r.health - r.exempt,
+        etaTaxable: r.etaTaxable,
         days: basic && r.days > 0 ? Math.min(30, r.days) : null,
         tax: r.tax, taxToDate: r.taxToDate, martyrs: r.martyrs || 0, gross: r.gross || 0,
       });
@@ -324,6 +337,17 @@ function summary(index, settings){
     additional: p.steps.filter(s => s.kind === 'add').length,
     months: [...new Set(p.steps.map(s => s.month))].sort((a, b) => a - b),
     net: round2(p.steps.reduce((t, s) => t + s.net, 0)),
+    ...(() => {
+      // annual taxable salary as the Tax Authority shows it: the year's
+      // taxable income annualised by the days worked (× 360 ÷ days), after
+      // the personal exemption, before rounding to 10 pounds
+      const st = settings ? taxCounted(p, settings) : null;
+      const d = st ? st.due(Math.max(0, ...p.steps.map(s => s.month))).d : 30 * new Set(p.steps.map(s => s.month)).size;
+      const eta = p.steps.every(s => s.etaTaxable != null);
+      const annual = eta ? p.steps.reduce((t, s) => t + s.etaTaxable, 0) * 360 / d
+        : Math.max(0, p.steps.reduce((t, s) => t + s.net, 0) * 360 / d - (settings ? Number(settings.exemption) || 0 : 0));
+      return { annual: round2(annual), days: d };
+    })(),
     gross: round2(p.steps.reduce((t, s) => t + (s.gross || 0), 0)),
     ...(() => {
       if (!settings) return { taxPaid: 0, taxCalc: 0, base: 0 };

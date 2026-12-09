@@ -47,7 +47,7 @@
     <label class="drop wide" id="dropDrafts">
       <input type="file" id="fileDrafts" accept=".csv,.xlsx,.xls" multiple hidden>
       <b>Monthly and additional payroll taxes drafts</b>
-      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and each additional draft for the month with its number after a dash &mdash; <i>01-1</i> is January&rsquo;s first additional draft, <i>01-2</i> its second, <i>02-1</i> February&rsquo;s first &hellip; Additional drafts of this month and earlier months all count, in their number&rsquo;s order. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their END705 or TC530 when the file has it). Columns are read by the form&rsquo;s codes or, when a file has none, by its Arabic column titles. The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
+      <span>Upload every draft already filed this year, several at once if you like: the CSV this page exports, or the Tax Authority&rsquo;s Excel form. Name each file for its month &mdash; <i>01</i> for January, <i>02</i> for February &hellip; <i>12</i> &mdash; and each additional draft for the month with its number after a dash &mdash; <i>01-1</i> is January&rsquo;s first additional draft, <i>01-2</i> its second, <i>02-1</i> February&rsquo;s first &hellip; Additional drafts of this month and earlier months all count, in their number&rsquo;s order. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier net income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted for the earlier drafts (their TC530 less TC540 when the file has it). Columns are read by the form&rsquo;s codes or, when a file has none, by its Arabic column titles. The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</span>
       <span id="draftState" role="status"></span>
     </label>
     <div class="masterTools" id="etaDraftTools">
@@ -61,7 +61,7 @@
     <div class="tablewrap narrow" id="draftListWrap" hidden><table id="tblDrafts"></table></div>
     <details class="ytd" id="draftPeople" hidden>
       <summary>Employees in the drafts <span class="count" id="draftPeopleCount"></span></summary>
-      <p class="hint">Everyone in the drafts used for this month. Drafts are matched to each other and to the payroll by ID No., then S.I. No., and only then by code. <b>Total earnings</b> is the year&rsquo;s gross salary in the drafts; <b>Total annual taxable salary</b> is the year&rsquo;s taxable salary in the drafts (gross less the employee&rsquo;s S.I. share, health insurance and exemptions, before the personal exemption); <b>Total paid taxes</b> is the tax the drafts count (each draft&rsquo;s END705, or TC530 as the total to date, or else what was due then); <b>Total paid martyrs fund</b> is NAD610 (or CLD815 when NAD610 is blank).</p>
+      <p class="hint">Everyone in the drafts used for this month. Drafts are matched to each other and to the payroll by ID No., then S.I. No., and only then by code. <b>Total earnings</b> is the year&rsquo;s gross salary in the drafts; <b>Total annual taxable salary</b> is the year&rsquo;s taxable salary in the drafts annualised the way the Tax Authority does it &mdash; the taxable income so far (its TC505 when the draft has it) &times; 360 &divide; the days worked so far, after the personal exemption, before rounding to 10 pounds; <b>Total paid taxes</b> is the tax the drafts count (each draft&rsquo;s TC530 less TC540, or else what was due then); <b>Total paid martyrs fund</b> is NAD610 (or CLD815 when NAD610 is blank).</p>
       <div class="masterTools">
         <button id="btnExportDraftPeople" type="button" class="mini" disabled>Export to Excel</button>
       </div>
@@ -146,10 +146,10 @@
 <script src="ar-words.js?v=105"></script>
 <script src="../payroll-formulas.js?v=11"></script>
 <script src="payroll-calc.js?v=105"></script>
-<script src="tax-drafts.js?v=109"></script>
+<script src="tax-drafts.js?v=110"></script>
 <script src="table-tools.js?v=105"></script>
 <script src="../payslip-template.js?v=10"></script>
-<script src="payroll-sheet.js?v=111"></script>
+<script src="payroll-sheet.js?v=112"></script>
   <script src="../site-footer.js?v=1" defer></script>
 </body>
 </html>
