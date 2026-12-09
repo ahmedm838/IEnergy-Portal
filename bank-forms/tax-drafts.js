@@ -26,7 +26,8 @@
                               earlier drafts
    The tax already counted for a draft is, when the file carries it (a file
    downloaded back from the Tax Authority, or a form fetched from it), its
-   TC530 (total tax due to date) less TC540 (tax counted before it); otherwise
+   TC530 (total tax due to date) less TC540 (tax counted before it), never
+   below zero (the Tax Authority refunds nothing when the tax due falls); otherwise
    the same calculation run draft by draft. (END705 is the employee's net pay
    in the Tax Authority's data, so it is not read as tax.) When a draft carries
    TC505, the Tax Authority's own taxable income for the period, that is used
@@ -244,9 +245,11 @@ function readDraft(wb){
       health: num(cell(r, 'DAE410')),
       exempt: DAE_EXEMPT.reduce((s, k) => s + num(cell(r, k)), 0) + funds,
       // The tax counted for this draft: TC530 (total tax due to date) less
-      // TC540 (what was counted before it). END705 is not used: in the
-      // Tax Authority's data it holds the employee's net pay, not tax.
-      tax: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')) - num(cell(r, 'TC540')),
+      // TC540 (what was counted before it), never below zero — when the tax
+      // due to date falls, the Tax Authority charges nothing that month and
+      // refunds nothing (its TC535 is then blank). END705 is not used: in
+      // the Tax Authority's data it holds the employee's net pay, not tax.
+      tax: blank(cell(r, 'TC530')) ? null : Math.max(0, num(cell(r, 'TC530')) - num(cell(r, 'TC540'))),
       taxToDate: blank(cell(r, 'TC530')) ? null : num(cell(r, 'TC530')),
       // the Tax Authority's own taxable income for the period (TC505), which
       // has the monthly personal exemption (DAE430) already taken off
@@ -383,7 +386,7 @@ function taxCounted(hist, settings){
     const owed = st.due(s.month).tax;
     if (s.tax != null) st.counted += s.tax;
     else if (s.taxToDate != null) st.counted = s.taxToDate;
-    else st.counted = owed;
+    else st.counted = Math.max(st.counted, owed);   // tax already counted is never given back
   }
   return st;
 }
@@ -397,7 +400,9 @@ function monthTax(hist, taxable, month, days, settings){
   const cumNet = st.cumNet;
   const now = due(month);
   return {
-    tax: round2(now.tax - counted),
+    // never below zero: a month whose tax due to date is less than what was
+    // already counted pays nothing, as in the Tax Authority's system
+    tax: round2(Math.max(0, now.tax - counted)),
     dueToDate: round2(now.tax), counted: round2(counted),
     earlierNet: round2(earlierNet), cumNet: round2(cumNet), days: now.d, base: round2(now.base),
     drafts: hist ? hist.steps.length : 0,
