@@ -69,6 +69,10 @@ export const PAGES = [
     about: 'Bank transfers, cheques, deposits and payroll forms printed into the bank\'s own PDF, with the suppliers, banks and transactions lists (IBANs and account numbers).',
   },
   {
+    page: 'eta-invoices', label: 'ETA Invoices', defaults: ['finance'],
+    about: 'E-invoices received on the Tax Authority portal (suppliers, tax IDs, totals) with ETA\'s PDF of each, and a button that fetches the latest from the ETA API.',
+  },
+  {
     page: 'company-policy', label: 'Company Policy', defaults: ['user', 'finance', 'admin'],
     about: 'Company policies to read and download.',
   },

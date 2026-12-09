@@ -34,6 +34,6 @@ deployment:
     - /bin/cp -R contacts-list company-structure salary-calculator company-policy $DEPLOYPATH
     - /bin/cp -R hr-documents employee-documents form-designer employee-database $DEPLOYPATH
     - /bin/cp -R annual-leaves-balance attendance-hours coming-soon.html $DEPLOYPATH
-    - /bin/cp -R bank-forms $DEPLOYPATH
+    - /bin/cp -R bank-forms eta-invoices $DEPLOYPATH
     # PHP for the employee documents (PDFs kept outside the web root).
     - /bin/cp -R api $DEPLOYPATH

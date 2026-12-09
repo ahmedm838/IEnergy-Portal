@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="description" content="ETA e-invoices received by the company, with their PDFs" />
+  <title>iEnergy | ETA Invoices</title>
+
+  <link rel="icon" type="image/png" href="../favicon.png?v=2" />
+  <link rel="stylesheet" href="../responsive.css?v=2" />
+  <link rel="stylesheet" href="../home.css?v=26" />
+  <link rel="stylesheet" href="eta-invoices.css?v=1" />
+  <script src="../theme.js?v=4"></script>
+  <script src="../print-stamp.js?v=1"></script>
+  <!-- Fetch a page when the pointer settles on its link, so the click
+       lands on something already in the cache. Same-origin GETs only. -->
+  <script type="speculationrules">
+    {"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}
+  </script>
+</head>
+<body>
+
+  <!-- Sign-in, shown only when there is no session. -->
+  <div id="auth" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-top">
+        <div class="auth-title">
+          <a class="back-link" href="../index.html">← iEnergy Home</a>
+          <h1>ETA Invoices</h1>
+          <p>Please sign in to continue.</p>
+        </div>
+      </div>
+
+      <label class="auth-label" for="usernameInput">Username</label>
+      <input id="usernameInput" class="auth-input" type="text" autocomplete="username" />
+
+      <label class="auth-label" for="passwordInput">Password</label>
+      <input id="passwordInput" class="auth-input" type="password" autocomplete="current-password" />
+
+      <div class="auth-actions">
+        <button id="btnLogin" class="primary" type="button">Sign in</button>
+      </div>
+
+      <div id="authError" class="auth-error" hidden>Incorrect username or password.</div>
+    </div>
+  </div>
+
+  <div id="accessDenied" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-title">
+        <a class="back-link" href="../index.html">&larr; iEnergy Home</a>
+        <h1>ETA Invoices</h1>
+        <p>This page is not open to your role.</p>
+      </div>
+    </div>
+  </div>
+
+  <main id="app" hidden>
+    <header class="page-bar">
+      <div class="page-bar-inner">
+        <div class="page-bar-brand">
+          <img class="page-bar-logo" src="../logo-mark.png?v=2" alt="" />
+          <span class="page-bar-name" data-page-name>ETA Invoices</span>
+        </div>
+        <div class="page-bar-right">
+          <span class="page-bar-who" id="whoami"></span>
+          <span class="role-badge" id="roleBadge" hidden></span>
+          <span id="themeSlot"></span>
+          <a class="main-page-btn" href="../">Main page</a>
+          <button id="logoutBtn" class="btn logout-btn" type="button">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="container">
+      <section class="section">
+        <div class="eta-head">
+          <div>
+            <h2 data-page-name>ETA Invoices</h2>
+            <p class="section-sub" id="syncInfo">Loading…</p>
+          </div>
+          <div class="eta-actions">
+            <button id="exportBtn" class="btn" type="button">Export CSV</button>
+            <button id="syncBtn" class="btn primary" type="button">Get latest invoices</button>
+          </div>
+        </div>
+
+        <div id="notice" class="eta-notice" hidden></div>
+
+        <div class="eta-stats" id="stats"></div>
+
+        <div class="eta-filters">
+          <input id="search" class="eta-input eta-search" type="search" autocomplete="off"
+                 placeholder="Supplier, tax ID, internal ID or document ID…" aria-label="Search" />
+          <select id="fStatus" class="eta-input" aria-label="Status">
+            <option value="">All statuses</option>
+          </select>
+          <select id="fType" class="eta-input" aria-label="Type">
+            <option value="">All types</option>
+          </select>
+          <label class="eta-date">From <input id="fFrom" class="eta-input" type="date" /></label>
+          <label class="eta-date">To <input id="fTo" class="eta-input" type="date" /></label>
+          <button id="clearBtn" class="btn" type="button">Clear</button>
+        </div>
+
+        <div class="eta-table-wrap">
+          <table class="eta-table" id="table">
+            <thead>
+              <tr>
+                <th class="num">No.</th>
+                <th data-sort="date_received" class="sortable">Received</th>
+                <th data-sort="date_issued" class="sortable">Issued</th>
+                <th data-sort="issuer_name" class="sortable">Supplier</th>
+                <th data-sort="internal_id" class="sortable">Internal ID</th>
+                <th data-sort="type_name" class="sortable">Type</th>
+                <th data-sort="total" class="sortable num">Total (EGP)</th>
+                <th data-sort="status" class="sortable">Status</th>
+                <th class="center">PDF</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+            <tfoot id="foot"></tfoot>
+          </table>
+        </div>
+        <div class="eta-more">
+          <button id="moreBtn" class="btn" type="button" hidden>Show more</button>
+        </div>
+      </section>
+
+      <footer class="portal-footer in-flow"><hr><small class="portal-footer-text">&copy; 2027 IEnergy Meters Manufacturing. Internal use only.</small></footer>
+    </div>
+  </main>
+
+  <script src="../auth.js?v=21"></script>
+  <script type="module" src="eta-invoices.js?v=1"></script>
+  <script src="../site-footer.js?v=1" defer></script>
+</body>
+</html>
