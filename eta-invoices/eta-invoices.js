@@ -183,7 +183,11 @@ function pdfCell(r) {
   open.type = 'button'
   open.title = 'Open ETA\'s PDF of this document'
   open.addEventListener('click', () => getPdf(r, 'open', open))
-  box.append(mark, open)
+  const save = el('button', 'btn', 'Save')
+  save.type = 'button'
+  save.title = `Download to this computer as "${pdfName(r)}"`
+  save.addEventListener('click', () => getPdf(r, 'save', save))
+  box.append(mark, open, save)
   td.append(box)
   return td
 }
@@ -435,7 +439,8 @@ async function saveAll(progressBtn, { quiet = false } = {}) {
 
 function pdfName(r) {
   const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const parts = [clean(r.issuer_name), clean(r.internal_id), fmtDate(r.date_issued).replace(/\//g, '-')].filter(Boolean)
+  // Supplier name and internal ID, e.g. "شركة النور - INV-1043.pdf".
+  const parts = [clean(r.issuer_name), clean(r.internal_id)].filter(Boolean)
   return (parts.join(' - ') || r.uuid) + '.pdf'
 }
 
