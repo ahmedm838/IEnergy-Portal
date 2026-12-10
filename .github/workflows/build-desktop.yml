@@ -1,0 +1,59 @@
+# ---------------------------------------------------------------------
+# Build the Windows desktop app (apps/desktop) and publish it as a
+# GitHub Release.
+#
+# The app is a window onto https://portal.ienergyegypt.com, so portal
+# changes reach it as soon as they are deployed to cPanel. This only
+# needs to run when something in apps/desktop changes; bump "version"
+# in apps/desktop/package.json first so the release gets a new tag.
+#
+# Produces:
+#   iEnergy-Portal-Setup-x.y.z.exe     installs, adds a desktop icon
+#   iEnergy-Portal-Portable-x.y.z.exe  one file, runs without installing
+# ---------------------------------------------------------------------
+name: Build desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['apps/desktop/**', '.github/workflows/build-desktop.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Read version
+        id: v
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iEnergy-Portal-Windows
+          path: |
+            apps/desktop/dist/*.exe
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ steps.v.outputs.version }}
+          name: iEnergy Portal desktop ${{ steps.v.outputs.version }}
+          body: |
+            Windows desktop app for the iEnergy Portal.
+            - **iEnergy-Portal-Setup** — run once; installs and puts an iEnergy Portal icon on the desktop.
+            - **iEnergy-Portal-Portable** — a single file that runs without installing.
+          files: apps/desktop/dist/*.exe
+          make_latest: true

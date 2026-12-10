@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iEnergy Portal</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; align-items: center; justify-content: center; font-family: "Segoe UI", system-ui, sans-serif;
+         background: #f4f7fa; color: #1d2b36; }
+  .box { text-align: center; max-width: 420px; padding: 24px; }
+  img { width: 96px; height: 96px; }
+  h1 { font-size: 20px; margin: 16px 0 8px; }
+  p { color: #5a6b78; line-height: 1.5; margin: 0 0 20px; }
+  button { font: inherit; padding: 10px 28px; border: 0; border-radius: 8px; background: #0b84c6; color: #fff; cursor: pointer; }
+  button:hover { background: #096fa6; }
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="build/icon.png" alt="">
+  <h1>Can't reach the portal</h1>
+  <p>Check the internet connection, then try again.</p>
+  <p dir="rtl" lang="ar">لا يمكن الوصول إلى البوابة — تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
+  <button id="retry">Retry</button>
+</div>
+<script>
+  const target = new URLSearchParams(location.search).get('url') || 'https://portal.ienergyegypt.com/';
+  const go = () => { location.href = target; };
+  document.getElementById('retry').onclick = go;
+  window.addEventListener('online', go);
+</script>
+</body>
+</html>

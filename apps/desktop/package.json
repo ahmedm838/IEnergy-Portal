@@ -1,0 +1,49 @@
+{
+  "name": "ienergy-portal-desktop",
+  "productName": "iEnergy Portal",
+  "version": "1.0.0",
+  "description": "Desktop app for the iEnergy Portal (portal.ienergyegypt.com)",
+  "author": "iEnergy",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "com.ienergyegypt.portal",
+    "productName": "iEnergy Portal",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "afterPack": "build/after-pack.js",
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "artifactName": "iEnergy-Portal-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "iEnergy Portal",
+      "artifactName": "iEnergy-Portal-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "iEnergy-Portal-Portable-${version}.${ext}"
+    }
+  }
+}
