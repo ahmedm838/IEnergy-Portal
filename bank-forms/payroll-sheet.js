@@ -1199,17 +1199,25 @@ async function exportSiStatus(){
       const allowance = basic === '' && gross === '' ? '' : (Number(gross) || 0) - (Number(basic) || 0);
       return [r.code, r.name, r.siCode, r.siTitle, r.siDate ? dmy(r.siDate) : '', basic, gross, allowance];
     })];
+    // totals: the employee count under Code, and live sums of the wages
+    const MONEY = [5, 6, 7];
+    const foot = head.map((h, i) => i === 0 ? rows.length : i === 1 ? 'employees'
+      : MONEY.includes(i) ? aoa.slice(1).reduce((t, r) => t + (Number(r[i]) || 0), 0) : '');
+    aoa.push(foot);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    for (let row = 1; row < aoa.length; row++){
+    const totalRow = aoa.length - 1;
+    totalCell(ws, totalRow, 0, 2, 'COUNTA', rows.length);
+    MONEY.forEach(i => totalCell(ws, totalRow, i, 2, 'SUM', foot[i]));
+    for (let row = 1; row < totalRow; row++){
       [0, 2].forEach(c => {
         const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
         if (cell){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
       });
-      [5, 6, 7].forEach(c => {
-        const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
-        if (cell && cell.t === 'n') cell.z = '#,##0.00';
-      });
     }
+    for (let row = 1; row < aoa.length; row++) MONEY.forEach(c => {
+      const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
+      if (cell && cell.t === 'n') cell.z = '#,##0.00';
+    });
     styleExport(ws, aoa.length, head.length, 1, [0, 2, 4]);
     ws['!cols'] = [8, 32, 11, 40, 12, 13, 13, 14].map(wch => ({ wch }));
     fitHeaderRows(ws, aoa, 1);
