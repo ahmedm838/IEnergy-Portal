@@ -1155,7 +1155,7 @@ function exportDraftPeople(){
 }
 
 /* ---------- social insurance status ----------
-   Every active employee with their S.I. code and title, S.I. date, S.I. basic
+   Every active employee with their S.I. No. and S.I. title, S.I. date, S.I. basic
    and gross wages, and the S.I. allowance (gross less basic). Read straight
    from the employee records; where this account cannot read them, the
    active employees already loaded for payroll are used. */
@@ -1166,38 +1166,29 @@ async function exportSiStatus(){
     const supabase = await window.PAYROLL.client();
     const byCode = new Map();
     const { data, error } = await supabase.from('employees')
-      .select('code, name, si_code, si_date, si_basic_wage, si_gross_wage').eq('is_active', true).order('code');
+      .select('code, name, si_no, si_code, si_date, si_basic_wage, si_gross_wage').eq('is_active', true).order('code');
     if (!error) (data || []).forEach(e => byCode.set(codeKey(e.code), {
-      code: codeKey(e.code), name: e.name || '', siCode: e.si_code == null ? '' : String(e.si_code), siTitle: '',
+      code: codeKey(e.code), name: e.name || '', siNo: e.si_no || '', siCode: e.si_code == null ? '' : String(e.si_code), siTitle: '',
       siDate: e.si_date || '', siBasic: e.si_basic_wage, siGross: e.si_gross_wage }));
     ((state.portal && state.portal.people) || []).forEach(p => {
       const row = byCode.get(p.code);
-      if (row){ if (!row.siTitle) row.siTitle = p.siTitle || ''; return; }
-      byCode.set(p.code, { code: p.code, name: p.nameEn, siCode: '', siTitle: p.siTitle || '',
+      if (row){ if (!row.siTitle) row.siTitle = p.siTitle || ''; if (!row.siNo) row.siNo = p.si || ''; return; }
+      byCode.set(p.code, { code: p.code, name: p.nameEn, siNo: p.si || '', siCode: '', siTitle: p.siTitle || '',
         siDate: p.siDate || '', siBasic: p.siBasic, siGross: p.siGross });
     });
     const rows = [...byCode.values()].sort((x, y) => Number(x.code) - Number(y.code));
     if (!rows.length){ flash('No active employees could be read from the portal.'); return; }
-    // S.I. titles from the codes, and codes from the titles where only one is known
+    // S.I. titles from the employees' S.I. codes
     const codes = [...new Set(rows.map(r => r.siCode).filter(Boolean))];
-    const titles = [...new Set(rows.filter(r => !r.siCode && r.siTitle).map(r => r.siTitle))];
-    const [byCodeRes, byTitleRes] = await Promise.all([
-      codes.length ? supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] },
-      titles.length ? supabase.from('si_codes').select('code, title').in('title', titles) : { data: [] },
-    ]);
+    const byCodeRes = codes.length ? await supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] };
     const titleOf = new Map((byCodeRes.data || []).map(c => [String(c.code), c.title]));
-    const codeOf = new Map();
-    (byTitleRes.data || []).forEach(c => { codeOf.set(c.title, codeOf.has(c.title) ? null : String(c.code)); });
-    rows.forEach(r => {
-      if (r.siCode && titleOf.has(r.siCode)) r.siTitle = titleOf.get(r.siCode) || r.siTitle;
-      if (!r.siCode && r.siTitle && codeOf.get(r.siTitle)) r.siCode = codeOf.get(r.siTitle);
-    });
+    rows.forEach(r => { if (r.siCode && titleOf.has(r.siCode)) r.siTitle = titleOf.get(r.siCode) || r.siTitle; });
     const num = v => v == null || v === '' ? '' : Number(v);
-    const head = ['Code', 'Name', 'S.I. Code', 'S.I. Title', 'S.I. Date', 'S.I. Basic', 'S.I. Gross', 'S.I. Allowance'];
+    const head = ['Code', 'Name', 'S.I. No.', 'S.I. Title', 'S.I. Date', 'S.I. Basic', 'S.I. Gross', 'S.I. Allowance'];
     const aoa = [head, ...rows.map(r => {
       const basic = num(r.siBasic), gross = num(r.siGross);
       const allowance = basic === '' && gross === '' ? '' : (Number(gross) || 0) - (Number(basic) || 0);
-      return [r.code, r.name, r.siCode, r.siTitle, r.siDate ? dmy(r.siDate) : '', basic, gross, allowance];
+      return [r.code, r.name, r.siNo, r.siTitle, r.siDate ? dmy(r.siDate) : '', basic, gross, allowance];
     })];
     // totals: the employee count under Code, and live sums of the wages
     const MONEY = [5, 6, 7];
