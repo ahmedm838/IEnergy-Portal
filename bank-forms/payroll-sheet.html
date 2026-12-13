@@ -40,13 +40,13 @@
     <div class="periodRow">
       <select id="periodSelect" aria-label="Payroll period"></select>
       <button id="btnReload" type="button" class="mini">Reload from portal</button>
+      <button id="btnSiStatus" type="button" class="mini" title="Excel list of every active employee's social insurance details">Social insurance status</button>
     </div>
     <p class="hint" id="portalState">Loading employees and the period&rsquo;s attendance from the portal&hellip;</p>
   </section>
 
   <section class="step-block">
     <h2 class="step">2 &middot; Payroll taxes drafts this year</h2>
-    <p class="hint">This year&rsquo;s monthly and additional payroll tax forms come straight from the ETA payroll portal, with the login saved in Settings &rsaquo; Payroll &rsaquo; ETA payroll portal. Basic forms come in as <i>01</i>, <i>02</i> &hellip;, additional ones as <i>01-1</i>, <i>01-2</i> &hellip; in the order ETA received them. This month&rsquo;s salary tax is then worked out year to date, the way the Tax Authority&rsquo;s system does: all earlier taxable income plus this month&rsquo;s, annualised by the days worked, less the personal exemption, minus the tax already counted on the earlier forms (TC530 less TC540, never below zero). The martyrs&rsquo; fund stays on this month&rsquo;s basic payroll only. Both go into the payroll sheet and the taxes draft export.</p>
     <div class="masterTools" id="etaDraftTools">
       <button id="btnFetchDrafts" type="button">Get past payroll drafts from ETA</button>
       <span class="hint" id="etaDraftState"></span>
@@ -72,7 +72,6 @@
     <label class="drop wide" id="dropSalaries">
       <input type="file" id="fileSalaries" accept=".xlsx,.xls,.csv" hidden>
       <b>Salary list</b>
-      <span>Columns, read by header: <i>Code</i>, <i>English Name</i>, <i>ID No.</i>, <i>S.I. No.</i>, <i>Bank Acc. No.</i>, <i>Basic Salary</i> and <i>Net Salary</i> (an <i>Arabic Name</i> column is read if present). The net salary is what the transfer sheet and the debit order pay; left blank, the payroll calculation&rsquo;s paid salary is paid instead. Only the transfer sheet is rounded, up to the whole pound; the payroll sheet is not rounded. The payroll sheet and the taxes draft keep the portal&rsquo;s own calculation. Code, English name, ID No. and S.I. No. are checked against the employee record, and the account, ID and S.I. numbers for repeats; every difference is listed as a mismatch. The transfer sheet pays the list&rsquo;s net salary into the account in this list. Someone who is not an active employee in the portal can be ticked into payroll, and into the transfer sheet when the list gives their bank account and Arabic name. Everything else &mdash; Arabic name, title, S.I. number and wage, attendance, variables, taxes and insurance &mdash; comes from the portal.</span>
       <span id="salaryState" role="status"></span>
     </label>
     <div class="masterTools">
@@ -147,7 +146,7 @@
 <script src="tax-drafts.js?v=111"></script>
 <script src="table-tools.js?v=105"></script>
 <script src="../payslip-template.js?v=10"></script>
-<script src="payroll-sheet.js?v=113"></script>
-  <script src="../site-footer.js?v=1" defer></script>
+<script src="payroll-sheet.js?v=114"></script>
+  <script src="../site-footer.js?v=2" defer></script>
 </body>
 </html>

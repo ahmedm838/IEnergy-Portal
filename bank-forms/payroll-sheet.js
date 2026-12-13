@@ -1154,6 +1154,77 @@ function exportDraftPeople(){
   flash('Saved the employees in the drafts.');
 }
 
+/* ---------- social insurance status ----------
+   Every active employee with their S.I. code and title, S.I. date, S.I. basic
+   and gross wages, and the S.I. allowance (gross less basic). Read straight
+   from the employee records; where this account cannot read them, the
+   active employees already loaded for payroll are used. */
+async function exportSiStatus(){
+  const btn = $('btnSiStatus');
+  btn.disabled = true;
+  try {
+    const supabase = await window.PAYROLL.client();
+    const byCode = new Map();
+    const { data, error } = await supabase.from('employees')
+      .select('code, name, si_code, si_date, si_basic_wage, si_gross_wage').eq('is_active', true).order('code');
+    if (!error) (data || []).forEach(e => byCode.set(codeKey(e.code), {
+      code: codeKey(e.code), name: e.name || '', siCode: e.si_code == null ? '' : String(e.si_code), siTitle: '',
+      siDate: e.si_date || '', siBasic: e.si_basic_wage, siGross: e.si_gross_wage }));
+    ((state.portal && state.portal.people) || []).forEach(p => {
+      const row = byCode.get(p.code);
+      if (row){ if (!row.siTitle) row.siTitle = p.siTitle || ''; return; }
+      byCode.set(p.code, { code: p.code, name: p.nameEn, siCode: '', siTitle: p.siTitle || '',
+        siDate: p.siDate || '', siBasic: p.siBasic, siGross: p.siGross });
+    });
+    const rows = [...byCode.values()].sort((x, y) => Number(x.code) - Number(y.code));
+    if (!rows.length){ flash('No active employees could be read from the portal.'); return; }
+    // S.I. titles from the codes, and codes from the titles where only one is known
+    const codes = [...new Set(rows.map(r => r.siCode).filter(Boolean))];
+    const titles = [...new Set(rows.filter(r => !r.siCode && r.siTitle).map(r => r.siTitle))];
+    const [byCodeRes, byTitleRes] = await Promise.all([
+      codes.length ? supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] },
+      titles.length ? supabase.from('si_codes').select('code, title').in('title', titles) : { data: [] },
+    ]);
+    const titleOf = new Map((byCodeRes.data || []).map(c => [String(c.code), c.title]));
+    const codeOf = new Map();
+    (byTitleRes.data || []).forEach(c => { codeOf.set(c.title, codeOf.has(c.title) ? null : String(c.code)); });
+    rows.forEach(r => {
+      if (r.siCode && titleOf.has(r.siCode)) r.siTitle = titleOf.get(r.siCode) || r.siTitle;
+      if (!r.siCode && r.siTitle && codeOf.get(r.siTitle)) r.siCode = codeOf.get(r.siTitle);
+    });
+    const num = v => v == null || v === '' ? '' : Number(v);
+    const head = ['Code', 'Name', 'S.I. Code', 'S.I. Title', 'S.I. Date', 'S.I. Basic', 'S.I. Gross', 'S.I. Allowance'];
+    const aoa = [head, ...rows.map(r => {
+      const basic = num(r.siBasic), gross = num(r.siGross);
+      const allowance = basic === '' && gross === '' ? '' : (Number(gross) || 0) - (Number(basic) || 0);
+      return [r.code, r.name, r.siCode, r.siTitle, r.siDate ? dmy(r.siDate) : '', basic, gross, allowance];
+    })];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (let row = 1; row < aoa.length; row++){
+      [0, 2].forEach(c => {
+        const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
+        if (cell){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
+      });
+      [5, 6, 7].forEach(c => {
+        const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
+        if (cell && cell.t === 'n') cell.z = '#,##0.00';
+      });
+    }
+    styleExport(ws, aoa.length, head.length, 1, [0, 2, 4]);
+    ws['!cols'] = [8, 32, 11, 40, 12, 13, 13, 14].map(wch => ({ wch }));
+    fitHeaderRows(ws, aoa, 1);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Social insurance status');
+    const d = new Date(), pad = x => String(x).padStart(2, '0');
+    XLSX.writeFile(wb, `Social Insurance Status - ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
+    flash(`Saved the social insurance status of ${rows.length} active employees.`);
+  } catch (err){
+    flash('Could not export the social insurance status: ' + (err && err.message ? err.message : err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 /* ---------- screen ---------- */
 function refresh(){
   const up = state.upload;
@@ -1366,6 +1437,7 @@ async function boot(){
   $('btnClearDrafts').addEventListener('click', () => { state.drafts.files = []; refresh(); flash('Drafts cleared.'); });
   $('periodSelect').addEventListener('change', loadPortal);
   $('btnReload').addEventListener('click', loadPortal);
+  $('btnSiStatus').addEventListener('click', exportSiStatus);
   $('btnTemplate').addEventListener('click', exportTemplate);
   $('btnPayroll').addEventListener('click', exportPayroll);
   $('btnTransfer').addEventListener('click', exportTransfer);

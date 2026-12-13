@@ -38,7 +38,15 @@
     footer.querySelector('.portal-footer-text').textContent = TEXT;
   }
 
+  // A page shown inside the Bank forms workspace: the workspace around it
+  // already carries the line, so it is not written twice.
+  function inBankFormsFrame() {
+    if (window === window.top) return false;
+    try { return !!window.parent.BANK_FORMS_WORKSPACE; } catch (e) { return false; }
+  }
+
   function run() {
+    if (inBankFormsFrame()) return;
     addStyle();
     // Written into the page already: the style above is all it needs.
     if (document.querySelector('.portal-footer')) return;
