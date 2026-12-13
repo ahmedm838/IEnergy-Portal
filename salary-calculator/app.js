@@ -283,7 +283,7 @@ function calculate(opts) {
 
   const p = {
     basic: v("basicGross"),
-    insurableBase: v("insurableBase"),
+    insurableBase: siWageFor("insurableBase"),
     allowances: v("allowances"),
     incentive: v("incentive"),
     bonus: v("bonus"),
@@ -300,9 +300,12 @@ function calculate(opts) {
 
   validateNonNegative("Basic salary", p.basic, errs);
   validateMin("Basic salary", p.basic, 5500, errs);
-  validateNonNegative("S.I. Basic wage", p.insurableBase, errs);
   // Insurable base must be strictly within the allowed band; do NOT auto-clamp.
-  validateRangeInclusive("S.I. Basic wage", p.insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
+  // A non-insured employee (checkbox ticked) has no S.I. wage to check.
+  if (!isNonInsured("insurableBase")) {
+    validateNonNegative("S.I. Basic wage", p.insurableBase, errs);
+    validateRangeInclusive("S.I. Basic wage", p.insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
+  }
   validateNonNegative("Allowances", p.allowances, errs);
   validateNonNegative("Incentive", p.incentive, errs);
   validateNonNegative("Bonus", p.bonus, errs);
@@ -323,7 +326,7 @@ function calculate(opts) {
     showErrors(errs);
     if (!Number.isFinite(p.basic) || p.basic < 5500) {
       try { $("basicGross").focus(); } catch (_) {}
-    } else if (!Number.isFinite(p.insurableBase) || p.insurableBase < INSURABLE_BASE_MIN || p.insurableBase > INSURABLE_BASE_MAX) {
+    } else if (!isNonInsured("insurableBase") && (!Number.isFinite(p.insurableBase) || p.insurableBase < INSURABLE_BASE_MIN || p.insurableBase > INSURABLE_BASE_MAX)) {
       try { $("insurableBase").focus(); } catch (_) {}
     }
     return null;
@@ -399,12 +402,14 @@ function solveBasicGrossSection() {
 
   const targetNet = parseNumber($("solveTargetNet").value);
   const allowances = parseNumber($("solveAllowances").value);
-  const insurableBase = parseNumber($("solveInsurableBase").value);
+  const insurableBase = siWageFor("solveInsurableBase");
 
   validateNonNegative("Target net salary", targetNet, errs);
   validateNonNegative("Total allowances and additions", allowances, errs);
-  validateNonNegative("S.I. Basic wage", insurableBase, errs);
-  validateRangeInclusive("S.I. Basic wage", insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
+  if (!isNonInsured("solveInsurableBase")) {
+    validateNonNegative("S.I. Basic wage", insurableBase, errs);
+    validateRangeInclusive("S.I. Basic wage", insurableBase, INSURABLE_BASE_MIN, INSURABLE_BASE_MAX, errs);
+  }
 
   if (errs.length) {
     $("solveOutBasicGross").value = "";
@@ -544,6 +549,8 @@ function resetForm() {
   $("solveOutNet").value = "";
 
 
+  ["nonInsured", "solveNonInsured"].forEach((id) => { const cb = $(id); if (cb) cb.checked = false; });
+
   clearResults();
   showErrorsIn("errorsSolve", []);
   applySiRangeToFields();
@@ -551,6 +558,39 @@ function resetForm() {
   showErrors([]);
 
   if (window.clearPayslipEmployee) window.clearPayslipEmployee();
+}
+
+/* Non-insured checkbox beside each S.I. Basic wage field: when ticked the
+   wage may be left empty and is taken as 0 (no employee or company S.I.
+   share), the same as a non-insured employee in Bank forms. */
+const SI_NON_INSURED = { insurableBase: "nonInsured", solveInsurableBase: "solveNonInsured" };
+function isNonInsured(fieldId) {
+  const cb = $(SI_NON_INSURED[fieldId]);
+  return !!(cb && cb.checked);
+}
+/** S.I. basic wage to calculate with: 0 when non-insured. */
+function siWageFor(fieldId) {
+  return isNonInsured(fieldId) ? 0 : parseNumber($(fieldId).value);
+}
+function applyNonInsured(fieldId) {
+  const el = $(fieldId);
+  if (!el) return;
+  const off = isNonInsured(fieldId);
+  if (off) el.value = "";
+  el.disabled = off;
+  const box = el.closest(".field");
+  const hint = box && box.querySelector(".hint");
+  if (hint) {
+    hint.textContent = off
+      ? "Non-insured: no S.I. shares."
+      : `Must be between ${INSURABLE_BASE_MIN.toLocaleString("en-US")} and ${INSURABLE_BASE_MAX.toLocaleString("en-US")} (from Settings).`;
+  }
+  checkSiField(el);
+}
+function setNonInsured(fieldId, on) {
+  const cb = $(SI_NON_INSURED[fieldId]);
+  if (cb) cb.checked = !!on;
+  applyNonInsured(fieldId);
 }
 
 function siRangeText() {
@@ -563,11 +603,7 @@ function applySiRangeToFields() {
     const el = $(id);
     if (!el) return;
     el.placeholder = `${siRangeText()} (e.g. ${Math.max(INSURABLE_BASE_MIN, Math.min(6000, INSURABLE_BASE_MAX)).toLocaleString("en-US")})`;
-    const hint = el.parentElement && el.parentElement.querySelector(".hint");
-    if (hint) {
-      hint.textContent = `Must be between ${INSURABLE_BASE_MIN.toLocaleString("en-US")} and ${INSURABLE_BASE_MAX.toLocaleString("en-US")} (from Settings).`;
-    }
-    checkSiField(el);
+    applyNonInsured(id);
   });
 }
 
@@ -575,7 +611,7 @@ function applySiRangeToFields() {
 function checkSiField(el) {
   const raw = String(el.value ?? "").trim();
   const n = parseNumber(raw);
-  const bad = raw !== "" && (!Number.isFinite(n) || n < INSURABLE_BASE_MIN || n > INSURABLE_BASE_MAX);
+  const bad = !isNonInsured(el.id) && raw !== "" && (!Number.isFinite(n) || n < INSURABLE_BASE_MIN || n > INSURABLE_BASE_MAX);
   el.classList.toggle("invalid", bad);
   el.setAttribute("aria-invalid", bad ? "true" : "false");
 }
@@ -688,6 +724,12 @@ function initCalculatorBindings() {
     if (!el) return;
     el.addEventListener("input", () => checkSiField(el));
     el.addEventListener("blur", () => checkSiField(el));
+    const cb = $(SI_NON_INSURED[id]);
+    if (cb) cb.addEventListener("change", () => {
+      applyNonInsured(id);
+      if (id === "insurableBase" && lastCalc) { lastCalc = null; updatePrintButton(); }
+      if (!cb.checked) { try { el.focus(); } catch (_) {} }
+    });
   });
   applySiRangeToFields();
   setCalcButtonsEnabled(false);
@@ -942,7 +984,11 @@ async function fillFromEmployee() {
   }
 
   const n = (v) => Number(v || 0);
-  setField("insurableBase", emp.si_basic_wage == null ? NaN : Number(emp.si_basic_wage));
+  // No S.I. number and no S.I. wage on the record: treated as non-insured.
+  const wage = emp.si_basic_wage == null ? NaN : Number(emp.si_basic_wage);
+  const nonInsured = !(wage > 0) && !String(emp.si_no ?? "").trim();
+  setNonInsured("insurableBase", nonInsured);
+  setField("insurableBase", nonInsured ? NaN : wage);
   setField("allowances", n(row && row.total_allowances));
   setField("incentive", n(row && row.incentive));
   setField("bonus", n(row && row.bonus));
@@ -956,12 +1002,13 @@ async function fillFromEmployee() {
   setField("advanceLoan", n(row && row.salary_advance));
   ["insurableBase"].forEach((id) => { const el = $(id); if (el) checkSiField(el); });
 
-  const noWage = emp.si_basic_wage == null;
+  const noWage = emp.si_basic_wage == null && !nonInsured;
   const parts = [];
   parts.push(row
     ? `Filled from ${payslip.period.label} attendance and variables.`
     : `No attendance or variables for ${payslip.period.label}; those fields are set to 0.`);
   if (noWage) parts.push("No S.I. basic wage on the employee record; type it.");
+  if (nonInsured) parts.push("No S.I. number or wage on record: marked Non-insured.");
   parts.push("Type the basic salary (and medical insurance, if any) to calculate.");
   setEmployeeStatus(parts.join(" "), row && !noWage ? "ok" : "warn");
 

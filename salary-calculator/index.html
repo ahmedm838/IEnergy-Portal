@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="IEnergy" />
   <link rel="stylesheet" href="../responsive.css?v=2" />
   <link rel="stylesheet" href="../home.css?v=26" />
-  <link rel="stylesheet" href="styles.css?v=20261130_7" />
+  <link rel="stylesheet" href="styles.css?v=20261213_1" />
   <script src="../theme.js?v=4"></script>
   <script src="../print-stamp.js?v=1"></script>
   <!-- Fetch a page when the pointer settles on its link, so the click
@@ -100,11 +100,14 @@
           <input id="basicGross" inputmode="decimal" placeholder="min 5,500 (e.g. 6,000)" />
           <small class="hint">Monthly basic salary. Day = Basic ÷ 30, hour = Basic ÷ 240.</small>
         </label>
-        <label class="field">
-          <span>S.I. Basic wage (EGP)</span>
-          <input id="insurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
+        <div class="field si-field">
+          <span><label for="insurableBase">S.I. Basic wage (EGP)</label></span>
+          <div class="si-row">
+            <input id="insurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
+            <label class="si-check" title="Non-insured: no S.I. shares; the wage can be left empty"><input id="nonInsured" type="checkbox" /> Non-insured</label>
+          </div>
           <small class="hint">Between 5,500 and 16,700.</small>
-        </label>
+        </div>
         <label class="field">
           <span>Allowances (EGP)</span>
           <input id="allowances" inputmode="decimal" placeholder="e.g. 700" />
@@ -269,11 +272,14 @@
           <small class="hint">Paid on top of the target net.</small>
         </label>
 
-        <label class="field">
-          <span>S.I. Basic wage (EGP)</span>
-          <input id="solveInsurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
+        <div class="field si-field">
+          <span><label for="solveInsurableBase">S.I. Basic wage (EGP)</label></span>
+          <div class="si-row">
+            <input id="solveInsurableBase" inputmode="decimal" placeholder="5,500 – 16,700 (e.g. 6,000)" />
+            <label class="si-check" title="Non-insured: no S.I. shares; the wage can be left empty"><input id="solveNonInsured" type="checkbox" /> Non-insured</label>
+          </div>
           <small class="hint">Must be between 5,500 and 16,700.</small>
-        </label>
+        </div>
 
         <div class="field solve-action">
           <span aria-hidden="true">&nbsp;</span>
@@ -314,7 +320,7 @@
   </main>
 
   <script src="../payroll-formulas.js?v=11"></script>
-  <script src="app.js?v=20261205_2"></script>
+  <script src="app.js?v=20261213_1"></script>
   <script src="../auth.js?v=21"></script>
   <script>
     (function () {
