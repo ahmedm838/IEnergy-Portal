@@ -33,16 +33,22 @@
      database plan counts every byte sent, and these figures only move
      when somebody saves attendance. A reload after five minutes, or a
      new tab, asks again. */
+  /* Shared by every tab of this browser (localStorage), not one tab
+     alone: opening the portal in a new tab used to ask for the same
+     period summary again. Keys carry the employee id, and signing out
+     clears them (IEnergyAuth.logout). */
   const CACHE_MS = 10 * 60 * 1000;
   function cacheGet(key) {
     try {
-      const hit = JSON.parse(sessionStorage.getItem(key));
+      const hit = JSON.parse(localStorage.getItem(key)) || JSON.parse(sessionStorage.getItem(key));
       if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
     } catch (_) { /* no storage: fetch every time */ }
     return null;
   }
   function cachePut(key, data) {
-    try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch (_) {}
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch (_) {
+      try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch (__) {}
+    }
   }
 
   /* Which days the leave balances are made of, asked for only when a

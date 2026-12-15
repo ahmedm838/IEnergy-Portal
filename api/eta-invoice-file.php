@@ -29,6 +29,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/access-cache.php';
+
 const SUPABASE_URL = 'https://ednaedkurjsgvjrvayys.supabase.co';
 // The public anon key, the same one the pages carry.
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVkbmFlZGt1cmpzZ3ZqcnZheXlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5ODIzNzYsImV4cCI6MjEwNzU1ODM3Nn0.VvBg4YtwZsjmgmTxbf3vin3Oq_WyNTeioz6m-FRQLzA';
@@ -91,7 +93,10 @@ function rpc(string $name, array $args, string $jwt): array {
 $jwt = token();
 if ($jwt === '') fail(401, 'Not signed in.');
 
-[$status, $allowed] = rpc('can_open_page', ['p_page' => 'eta-invoices'], $jwt);
+// Remembered for this token for up to five minutes (access-cache.php):
+// "Save PDFs to server" calls this script once per invoice.
+[$status, $allowed] = access_cached($jwt, 'page:eta-invoices',
+    function () use ($jwt) { return rpc('can_open_page', ['p_page' => 'eta-invoices'], $jwt); });
 if ($status === 401) fail(401, 'Your sign-in has expired. Sign in again on iEnergy Home.');
 if ($status !== 200) fail(502, 'Could not check your access with the database.');
 if ($allowed !== true) fail(403, 'The ETA Invoices page is not open to your role.');

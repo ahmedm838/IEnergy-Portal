@@ -80,6 +80,33 @@ Options -Indexes
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 
+  # --- Anything requested with a version number ------------------------
+  # Every page loads its own scripts, styles and images with ?v=N
+  # (hr-documents.js?v=122, site-footer.js?v=1, ...). Only the eight
+  # files named above were cached; the rest were asked about again on
+  # every visit. A changed file gets a new ?v=, which is a new address,
+  # so caching the old one for a year is safe -- as long as the number is
+  # bumped with every change, which is the rule this site already keeps.
+  # Word templates, JSON and PDFs are left out: they are replaced in place
+  # (Form Designer), so they must keep being checked.
+  <If "%{QUERY_STRING} =~ /(^|&)v=/ && %{REQUEST_URI} =~ m#\.(js|mjs|css|png|jpe?g|webp|svg|woff2?)$#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+
+  # Third-party libraries kept in vendor folders (pdf-lib, fontkit,
+  # xlsx-js-style, pdf.js). They never change in place -- a new version
+  # comes in as a new file -- so a month without asking is safe.
+  <If "%{REQUEST_URI} =~ m#/vendor/# && %{QUERY_STRING} !~ /(^|&)v=/">
+    Header set Cache-Control "public, max-age=2592000"
+  </If>
+
+  # --- HTTPS only, remembered by the browser (HSTS) ----------------------
+  # The redirect at the top sends http:// to https://, but the very first
+  # request could still go out unencrypted. This tells the browser to use
+  # HTTPS for this site for a year without asking. Not includeSubDomains:
+  # other subdomains of ienergyegypt.com are not this site's to decide.
+  Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+
   # --- Modest hardening -------------------------------------------------
   Header set X-Content-Type-Options "nosniff"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
@@ -100,9 +127,20 @@ Options -Indexes
   Require all denied
 </FilesMatch>
 
+# The FTP deploy's record of every file it uploaded. It sits in the site
+# folder and would otherwise hand out a full list of the site's files.
+<Files ".ftp-deploy-sync-state.json">
+  Require all denied
+</Files>
+
 # The Form Designer's server-side GitHub token (written by the deploy
 # workflow). A PHP file, so it prints nothing if run; refused anyway.
 <Files "form-designer-config.php">
+  Require all denied
+</Files>
+
+# Shared code the API scripts include; nothing to run by URL.
+<Files "access-cache.php">
   Require all denied
 </Files>
 

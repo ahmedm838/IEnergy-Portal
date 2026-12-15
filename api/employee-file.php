@@ -54,6 +54,8 @@ const DOCS = [
     'doc_si_record_copy', 'doc_si_form_1', 'doc_contract',
 ];
 
+require_once __DIR__ . '/access-cache.php';
+
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
@@ -150,7 +152,9 @@ function info(string $path): array {
 $jwt = token();
 if ($jwt === '') fail(401, 'Not signed in.');
 
-[$status, $isAdmin] = supabase('POST', '/rest/v1/rpc/is_admin', $jwt, '{}');
+// Remembered for this token for up to five minutes (access-cache.php).
+[$status, $isAdmin] = access_cached($jwt, 'is_admin',
+    function () use ($jwt) { return supabase('POST', '/rest/v1/rpc/is_admin', $jwt, '{}'); });
 if ($status === 401) fail(401, 'Your sign-in has expired. Sign in again on iEnergy Home.');
 if ($status !== 200) fail(502, 'Could not check your access with the database.');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -162,7 +166,8 @@ if ($isAdmin !== true) {
         ($_GET['action'] ?? '') === 'si_form_1_list' ||
         (($_GET['doc'] ?? '') === SI_FORM_1 && ($_GET['action'] ?? '') === ''));
     if (!$readsSiForm1) fail(403, 'Only admins can manage employee documents.');
-    [$status, $canBank] = supabase('POST', '/rest/v1/rpc/can_open_page', $jwt, json_encode(['p_page' => 'bank-forms']));
+    [$status, $canBank] = access_cached($jwt, 'page:bank-forms',
+        function () use ($jwt) { return supabase('POST', '/rest/v1/rpc/can_open_page', $jwt, json_encode(['p_page' => 'bank-forms'])); });
     if ($status !== 200) fail(502, 'Could not check your access with the database.');
     if ($canBank !== true) fail(403, 'Only admins can manage employee documents.');
     $siOnly = true;

@@ -6,15 +6,9 @@
 (function () {
   'use strict';
 
-  /* Nothing is loaded when the page opens. Each search goes to the
-     Attendance Tracker's employee_contacts view and asks the database
-     directly, so a number HR changed a moment ago is already there --
-     no reload, nothing cached to go stale. The view is read-only and
-     exposes contact columns for active employees only; everything else
-     stays behind row level security. The key below is the publishable
-     anon key. */
-  const SUPABASE_URL = 'https://ednaedkurjsgvjrvayys.supabase.co';
-  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVkbmFlZGt1cmpzZ3ZqcnZheXlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5ODIzNzYsImV4cCI6MjEwNzU1ODM3Nn0.VvBg4YtwZsjmgmTxbf3vin3Oq_WyNTeioz6m-FRQLzA';
+  /* Nothing is loaded when the page opens. Each search asks the
+     database directly, as the signed-in user (contacts_search), so a
+     number HR changed a moment ago is already there. */
 
   /* Typing is faster than the network, so a search waits for a short
      pause and every reply carries the number of the keystroke that asked
@@ -360,42 +354,22 @@
     return String(s).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   }
 
-  /* Set to false once the database answers that the view has no Arabic
-     name yet; the search then carries on by code and English name. */
-  let hasArabicName = true;
-
-  async function fetchContacts(safe, withArabic) {
-    const pattern = `"*${safe}*"`;
-    const terms = [`name.ilike.${pattern}`, `title.ilike.${pattern}`, `code_text.ilike.${pattern}`];
-    if (withArabic) terms.push(`arabic_name.ilike.${pattern}`);
-    const params = new URLSearchParams({
-      select: 'code,name,title,department,sector,site,email,company_mobile,office_number,level' +
-        (withArabic ? ',arabic_name' : ''),
-      or: `(${terms.join(',')})`,
-      order: 'code.asc',
-      limit: String(SEARCH_LIMIT),
-    });
-    return fetch(SUPABASE_URL + '/rest/v1/employee_contacts?' + params.toString(), {
-      headers: { apikey: SUPABASE_ANON_KEY, Accept: 'application/json' },
-      cache: 'no-store',
-    });
-  }
-
+  /* The search runs as the signed-in user, through contacts_search(),
+     which answers only to a signed-in account with a role. It used to
+     read the employee_contacts view with the public anon key alone, which
+     let anyone who copied that key from this file download the whole
+     directory without signing in. */
   async function searchDatabase(q) {
     const safe = filterValue(westernDigits(q));
     if (!safe) return [];
 
-    let resp = await fetchContacts(safe, hasArabicName);
-    if (!resp.ok && resp.status === 400 && hasArabicName) {
-      hasArabicName = false;
-      resp = await fetchContacts(safe, false);
-    }
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-
-    const data = await resp.json();
+    if (!window.IEnergyAuth || !window.IEnergyAuth.getClient) throw new Error('Sign-in is not ready yet.');
+    const supabase = await window.IEnergyAuth.getClient();
+    const { data, error } = await supabase.rpc('contacts_search', { p_term: safe, p_limit: SEARCH_LIMIT });
+    if (error) throw new Error(error.message || 'Search failed');
     // Mapped onto the header names the spreadsheet used, so the match
     // list and the result card below keep working untouched.
-    return data.map(function (r) {
+    return (data || []).map(function (r) {
       return {
         'Code': r.code,
         'Employee Name': r.name,

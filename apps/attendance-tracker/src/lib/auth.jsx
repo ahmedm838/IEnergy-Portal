@@ -65,12 +65,23 @@ function purgeStoredSession() {
  */
 let domainPromise = null
 
+// Shared with the portal's sign-in (auth.js), which keeps it on the device.
+const EMAIL_DOMAIN_KEY = 'ienergy_email_domain_v1'
+
 function defaultEmailDomain() {
   if (!domainPromise) {
-    domainPromise = supabase
-      .rpc('default_email_domain')
-      .then(({ data, error }) => (error ? '' : (data ?? '')))
-      .catch(() => '')
+    let stored = ''
+    try { stored = localStorage.getItem(EMAIL_DOMAIN_KEY) || '' } catch { /* no storage */ }
+    domainPromise = stored
+      ? Promise.resolve(stored)
+      : supabase
+        .rpc('default_email_domain')
+        .then(({ data, error }) => {
+          const domain = error ? '' : (data ?? '')
+          if (domain) { try { localStorage.setItem(EMAIL_DOMAIN_KEY, domain) } catch { /* ignore */ } }
+          return domain
+        })
+        .catch(() => '')
   }
   return domainPromise
 }

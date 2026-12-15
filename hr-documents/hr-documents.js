@@ -1464,7 +1464,7 @@ DOCUMENTS.push({
   template: 'templates/job-application.docx?v=5',
   pdfFile: 'templates/job-application.pdf?v=1',
   scan: {
-    pages: ['templates/job-application-1.png?v=1', 'templates/job-application-2.png?v=1'],
+    pages: ['templates/job-application-1.webp?v=2', 'templates/job-application-2.webp?v=2'],
     size: [1240, 1754],
     paper: 'a4',
     spots: [],
@@ -1483,9 +1483,9 @@ DOCUMENTS.push({
   id: 'form1-social-insurance',
   title: 'نموذج ١ - طلب اشتراك مؤمن عليه',
   subtitle: 'Form 1 Social Insurance',
-  template: 'templates/form1-social-insurance-1.jpg?v=2',
+  template: 'templates/form1-social-insurance-1.webp?v=3',
   scan: {
-    pages: ['templates/form1-social-insurance-1.jpg?v=2', 'templates/form1-social-insurance-2.jpg?v=2'],
+    pages: ['templates/form1-social-insurance-1.webp?v=3', 'templates/form1-social-insurance-2.webp?v=3'],
     size: [1275, 2100],
     paper: 'legal',
     spots: FORM1_SPOTS,
@@ -1530,9 +1530,9 @@ DOCUMENTS.push({
   id: 'form6-social-insurance',
   title: 'نموذج ٦ - إخطار بانتهاء اشتراك مؤمن عليه',
   subtitle: 'Form 6 Social Insurance',
-  template: 'templates/form6-social-insurance-1.jpg?v=1',
+  template: 'templates/form6-social-insurance-1.webp?v=2',
   scan: {
-    pages: ['templates/form6-social-insurance-1.jpg?v=1', 'templates/form6-social-insurance-2.jpg?v=1'],
+    pages: ['templates/form6-social-insurance-1.webp?v=2', 'templates/form6-social-insurance-2.webp?v=2'],
     size: [1276, 2101],
     paper: 'legal',
     spots: FORM6_SPOTS,

@@ -217,12 +217,15 @@
     if (!force && pageAccessFresh()) return pageAccess;
     try {
       const supabase = await getClient();
-      const [access, ordered, roleRows] = await Promise.all([
-        supabase.from('page_access').select('page, role, allowed'),
-        supabase.from('page_order').select('page, position, name'),
-        supabase.from('roles').select('key, name'),
-      ]);
-      if (access.error) throw access.error;
+      /* One request (portal_page_access) instead of three table reads,
+         each of which also cost the browser a CORS pre-check. Same rows,
+         same row level security. */
+      const res = await supabase.rpc('portal_page_access');
+      if (res.error) throw res.error;
+      const all = res.data || {};
+      const access = { data: all.access || [] };
+      const ordered = { data: all.order || [] };
+      const roleRows = { data: all.roles || [] };
       const map = {};
       for (const row of access.data || []) {
         if (!map[row.page]) map[row.page] = {};
@@ -331,6 +334,11 @@
         if (k.startsWith('ienergy-lookups:') || k.startsWith('ienergy-dash')) sessionStorage.removeItem(k);
       });
     } catch (_) {}
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('ienergy-dash')) localStorage.removeItem(k);
+      });
+    } catch (_) {}
   }
 
   // Who is signed in, once we know. Null until then, and null is not the
@@ -354,10 +362,17 @@
     let supabase;
     try { supabase = await getClient(); } catch (_) { return UNKNOWN; }
 
+    /* The stored session, not a live GET /auth/v1/user. The employee
+       query below is sent with the same token, and the database checks
+       it, so a dead token still fails there; the nine-minute check
+       (checkSessionStillValid) still asks the auth server whether the
+       session was ended elsewhere. That was one request on every
+       profile check for an answer the next request gives anyway.
+       getSession() refreshes an expired token by itself. */
     let user = null;
     try {
-      const res = await supabase.auth.getUser();
-      user = (res && res.data && res.data.user) || null;
+      const res = await supabase.auth.getSession();
+      user = (res && res.data && res.data.session && res.data.session.user) || null;
       /* An error, or no user, while the token is still sitting in
          storage. supabase-js clears that token itself the moment it
          decides a session is dead, so a token that is still there means
@@ -401,13 +416,23 @@
      database for that domain rather than assuming one means a wrong
      answer says so, instead of failing as "invalid credentials" and
      blaming the password. */
+  const EMAIL_DOMAIN_KEY = 'ienergy_email_domain_v1';
   async function resolveEmail(identifier) {
     const value = String(identifier ?? '').trim();
     if (!value || value.includes('@')) return value;
-    const supabase = await getClient();
-    const { data, error } = await supabase.rpc('default_email_domain');
-    if (error || !data) throw new Error('Enter your full email address.');
-    return `${value}@${data}`;
+    /* Remembered on this device: it is the company's mail domain and
+       changes about never. A sign-in that fails with it is asked again
+       (see login), in case it was changed in Settings. */
+    let domain = '';
+    try { domain = localStorage.getItem(EMAIL_DOMAIN_KEY) || ''; } catch (_) {}
+    if (!domain) {
+      const supabase = await getClient();
+      const { data, error } = await supabase.rpc('default_email_domain');
+      if (error || !data) throw new Error('Enter your full email address.');
+      domain = String(data);
+      try { localStorage.setItem(EMAIL_DOMAIN_KEY, domain); } catch (_) {}
+    }
+    return `${value}@${domain}`;
   }
 
   async function login(identifier, password) {
@@ -420,6 +445,9 @@
         password: String(password ?? ''),
       });
       if (error) {
+        if (!String(identifier ?? '').includes('@')) {
+          try { localStorage.removeItem(EMAIL_DOMAIN_KEY); } catch (_) {}
+        }
         return {
           ok: false,
           message: error.message === 'Invalid login credentials'
