@@ -1158,70 +1158,196 @@ function exportDraftPeople(){
    Every active employee with their S.I. No. and S.I. title, S.I. date, S.I. basic
    and gross wages, and the S.I. allowance (gross less basic). Read straight
    from the employee records; where this account cannot read them, the
-   active employees already loaded for payroll are used. */
-async function exportSiStatus(){
-  const btn = $('btnSiStatus');
+   active employees already loaded for payroll are used.
+
+   Shown as a table in the "Social insurance status" section, with each
+   employee's SI Form 1 PDF (from the personnel file on the cPanel server)
+   to view, print or download, and exported to Excel from there. Opening a
+   Form 1 is written to the change log by the server. */
+const EMPLOYEE_FILE_API = '../api/employee-file.php';
+const SI_HEAD = ['Code', 'Name', 'S.I. No.', 'S.I. Title', 'S.I. Date', 'S.I. Basic', 'S.I. Gross', 'S.I. Allowance'];
+let siStatus = null;   // { rows, forms: Set of employee ids with an SI Form 1 }
+
+async function fileApiHeaders(){
+  const supabase = await window.PAYROLL.client();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Your sign-in has expired. Sign in again on iEnergy Home.');
+  return { Authorization: `Bearer ${session.access_token}`, 'X-Supabase-Token': session.access_token };
+}
+async function fileApiError(res){
+  try { const body = await res.json(); if (body && body.error) return body.error; } catch(e){}
+  if (res.status === 404) return 'The documents service is not on this server yet.';
+  return `The server answered ${res.status}.`;
+}
+
+async function siStatusRows(){
+  const supabase = await window.PAYROLL.client();
+  const byCode = new Map();
+  const { data, error } = await supabase.from('employees')
+    .select('id, code, name, si_no, si_code, si_date, si_basic_wage, si_gross_wage').eq('is_active', true).order('code');
+  if (!error) (data || []).forEach(e => byCode.set(codeKey(e.code), {
+    id: e.id, code: codeKey(e.code), name: e.name || '', siNo: e.si_no || '', siCode: e.si_code == null ? '' : String(e.si_code), siTitle: '',
+    siDate: e.si_date || '', siBasic: e.si_basic_wage, siGross: e.si_gross_wage }));
+  ((state.portal && state.portal.people) || []).forEach(p => {
+    const row = byCode.get(p.code);
+    if (row){ if (!row.siTitle) row.siTitle = p.siTitle || ''; if (!row.siNo) row.siNo = p.si || ''; if (!row.id) row.id = p.id; return; }
+    byCode.set(p.code, { id: p.id, code: p.code, name: p.nameEn, siNo: p.si || '', siCode: '', siTitle: p.siTitle || '',
+      siDate: p.siDate || '', siBasic: p.siBasic, siGross: p.siGross });
+  });
+  const rows = [...byCode.values()].sort((x, y) => Number(x.code) - Number(y.code));
+  // S.I. titles from the employees' S.I. codes
+  const codes = [...new Set(rows.map(r => r.siCode).filter(Boolean))];
+  const byCodeRes = codes.length ? await supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] };
+  const titleOf = new Map((byCodeRes.data || []).map(c => [String(c.code), c.title]));
+  rows.forEach(r => { if (r.siCode && titleOf.has(r.siCode)) r.siTitle = titleOf.get(r.siCode) || r.siTitle; });
+  const num = v => v == null || v === '' ? '' : Number(v);
+  rows.forEach(r => {
+    r.basic = num(r.siBasic); r.gross = num(r.siGross);
+    r.allowance = r.basic === '' && r.gross === '' ? '' : (Number(r.gross) || 0) - (Number(r.basic) || 0);
+  });
+  return rows;
+}
+
+async function siFormIds(){
+  const res = await fetch(`${EMPLOYEE_FILE_API}?action=si_form_1_list`, { headers: await fileApiHeaders(), cache: 'no-store' });
+  if (!res.ok) throw new Error(await fileApiError(res));
+  const body = await res.json();
+  return new Set((body && body.ids) || []);
+}
+
+async function loadSiStatus(){
+  $('siStatusState').textContent = 'Loading the social insurance status…';
+  $('btnSiStatus').disabled = true;
+  try {
+    const rows = await siStatusRows();
+    let forms = new Set(), formsError = '';
+    try { forms = await siFormIds(); } catch(e){ formsError = e.message; }
+    siStatus = { rows, forms, formsError };
+    renderSiStatus();
+  } catch(err){
+    siStatus = null;
+    $('siStatusState').textContent = 'Could not load the social insurance status: ' + (err && err.message ? err.message : err);
+  }
+}
+
+function renderSiStatus(){
+  const t = $('tblSiStatus');
+  t.innerHTML = '';
+  if (!siStatus){ $('siStatusCount').textContent = ''; return; }
+  const { rows, forms, formsError } = siStatus;
+  $('siStatusCount').textContent = rows.length;
+  $('btnSiStatus').disabled = !rows.length;
+  const withForm = rows.filter(r => r.id && forms.has(r.id)).length;
+  $('siStatusState').textContent = !rows.length ? 'No active employees could be read from the portal.'
+    : formsError ? `${rows.length} active employees. SI Form 1 files could not be checked: ${formsError}`
+    : `${rows.length} active employees · SI Form 1 uploaded for ${withForm}.`;
+  if (!rows.length) return;
+  const th = el('thead'), hr = el('tr');
+  [...SI_HEAD, 'SI Form 1'].forEach(h => hr.appendChild(el('th', null, h)));
+  th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  rows.forEach(r => {
+    const tr = el('tr');
+    tr.appendChild(el('td', null, r.code));
+    tr.appendChild(el('td', null, r.name));
+    tr.appendChild(el('td', null, r.siNo));
+    tr.appendChild(el('td', null, r.siTitle));
+    tr.appendChild(el('td', null, r.siDate ? dmy(r.siDate) : ''));
+    [r.basic, r.gross, r.allowance].forEach(v => tr.appendChild(el('td', 'n', v === '' ? '' : money(Number(v)))));
+    const td = el('td', 'siForm');
+    if (r.id && forms.has(r.id)){
+      [['View', 'view'], ['Print', 'print'], ['Download', 'download']].forEach(([label, purpose]) => {
+        const b = el('button', 'mini', label);
+        b.type = 'button';
+        b.addEventListener('click', () => openSiForm(r, purpose, b));
+        td.appendChild(b);
+      });
+    } else {
+      td.appendChild(el('span', 'off', formsError ? '—' : 'Not uploaded'));
+    }
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  const sum = k => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const tf = el('tfoot'), fr = el('tr');
+  fr.append(el('td', 'n', String(rows.length)), el('td', null, 'employees'), el('td', null, ''), el('td', null, ''), el('td', null, ''),
+    el('td', 'n', money(sum('basic'))), el('td', 'n', money(sum('gross'))), el('td', 'n', money(sum('allowance'))),
+    el('td', 'n', String(withForm)));
+  tf.appendChild(fr); t.appendChild(tf);
+  window.TableTools.apply(t);
+}
+
+/* One employee's SI Form 1: fetched with the sign-in (the file is not on
+   any public URL), then shown in a new tab, printed, or saved. */
+async function openSiForm(r, purpose, btn){
+  // a tab opened only after the download would be stopped as a pop-up
+  const tab = purpose === 'view' ? window.open('', '_blank') : null;
   btn.disabled = true;
   try {
-    const supabase = await window.PAYROLL.client();
-    const byCode = new Map();
-    const { data, error } = await supabase.from('employees')
-      .select('code, name, si_no, si_code, si_date, si_basic_wage, si_gross_wage').eq('is_active', true).order('code');
-    if (!error) (data || []).forEach(e => byCode.set(codeKey(e.code), {
-      code: codeKey(e.code), name: e.name || '', siNo: e.si_no || '', siCode: e.si_code == null ? '' : String(e.si_code), siTitle: '',
-      siDate: e.si_date || '', siBasic: e.si_basic_wage, siGross: e.si_gross_wage }));
-    ((state.portal && state.portal.people) || []).forEach(p => {
-      const row = byCode.get(p.code);
-      if (row){ if (!row.siTitle) row.siTitle = p.siTitle || ''; if (!row.siNo) row.siNo = p.si || ''; return; }
-      byCode.set(p.code, { code: p.code, name: p.nameEn, siNo: p.si || '', siCode: '', siTitle: p.siTitle || '',
-        siDate: p.siDate || '', siBasic: p.siBasic, siGross: p.siGross });
-    });
-    const rows = [...byCode.values()].sort((x, y) => Number(x.code) - Number(y.code));
-    if (!rows.length){ flash('No active employees could be read from the portal.'); return; }
-    // S.I. titles from the employees' S.I. codes
-    const codes = [...new Set(rows.map(r => r.siCode).filter(Boolean))];
-    const byCodeRes = codes.length ? await supabase.from('si_codes').select('code, title').in('code', codes) : { data: [] };
-    const titleOf = new Map((byCodeRes.data || []).map(c => [String(c.code), c.title]));
-    rows.forEach(r => { if (r.siCode && titleOf.has(r.siCode)) r.siTitle = titleOf.get(r.siCode) || r.siTitle; });
-    const num = v => v == null || v === '' ? '' : Number(v);
-    const head = ['Code', 'Name', 'S.I. No.', 'S.I. Title', 'S.I. Date', 'S.I. Basic', 'S.I. Gross', 'S.I. Allowance'];
-    const aoa = [head, ...rows.map(r => {
-      const basic = num(r.siBasic), gross = num(r.siGross);
-      const allowance = basic === '' && gross === '' ? '' : (Number(gross) || 0) - (Number(basic) || 0);
-      return [r.code, r.name, r.siNo, r.siTitle, r.siDate ? dmy(r.siDate) : '', basic, gross, allowance];
-    })];
-    // totals: the employee count under Code, and live sums of the wages
-    const MONEY = [5, 6, 7];
-    const foot = head.map((h, i) => i === 0 ? rows.length : i === 1 ? 'employees'
-      : MONEY.includes(i) ? aoa.slice(1).reduce((t, r) => t + (Number(r[i]) || 0), 0) : '');
-    aoa.push(foot);
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    const totalRow = aoa.length - 1;
-    totalCell(ws, totalRow, 0, 2, 'COUNTA', rows.length);
-    MONEY.forEach(i => totalCell(ws, totalRow, i, 2, 'SUM', foot[i]));
-    for (let row = 1; row < totalRow; row++){
-      [0, 2].forEach(c => {
-        const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
-        if (cell){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
-      });
+    const url = `${EMPLOYEE_FILE_API}?id=${encodeURIComponent(r.id)}&doc=doc_si_form_1&purpose=${purpose}`;
+    const res = await fetch(url, { headers: await fileApiHeaders(), cache: 'no-store' });
+    if (!res.ok) throw new Error(await fileApiError(res));
+    const blob = new Blob([await res.blob()], { type: 'application/pdf' });
+    const href = URL.createObjectURL(blob);
+    const name = `SI Form 1 - ${r.code} - ${r.name}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf';
+    if (purpose === 'view'){
+      if (tab) tab.location.href = href; else window.open(href, '_blank');
+    } else if (purpose === 'download'){
+      const a = document.createElement('a');
+      a.href = href; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      flash(`Saved ${name}`);
+    } else {
+      const frame = $('pdfFrame');
+      frame.onload = () => {
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+        catch(e){ window.open(href, '_blank'); }
+      };
+      frame.src = href;
     }
-    for (let row = 1; row < aoa.length; row++) MONEY.forEach(c => {
-      const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
-      if (cell && cell.t === 'n') cell.z = '#,##0.00';
-    });
-    styleExport(ws, aoa.length, head.length, 1, [0, 2, 4]);
-    ws['!cols'] = [8, 32, 11, 40, 12, 13, 13, 14].map(wch => ({ wch }));
-    fitHeaderRows(ws, aoa, 1);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Social insurance status');
-    const d = new Date(), pad = x => String(x).padStart(2, '0');
-    XLSX.writeFile(wb, `Social Insurance Status - ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
-    flash(`Saved the social insurance status of ${rows.length} active employees.`);
-  } catch (err){
-    flash('Could not export the social insurance status: ' + (err && err.message ? err.message : err));
+    setTimeout(() => URL.revokeObjectURL(href), 10 * 60 * 1000);
+  } catch(err){
+    if (tab) tab.close();
+    flash('Could not open SI Form 1: ' + (err && err.message ? err.message : err));
   } finally {
     btn.disabled = false;
   }
+}
+
+/* The table above as an Excel file, in the same layout as before. */
+function exportSiStatus(){
+  const rows = siStatus ? siStatus.rows : [];
+  if (!rows.length){ flash('No active employees could be read from the portal.'); return; }
+  const head = SI_HEAD;
+  const aoa = [head, ...rows.map(r => [r.code, r.name, r.siNo, r.siTitle, r.siDate ? dmy(r.siDate) : '', r.basic, r.gross, r.allowance])];
+  // totals: the employee count under Code, and live sums of the wages
+  const MONEY = [5, 6, 7];
+  const foot = head.map((h, i) => i === 0 ? rows.length : i === 1 ? 'employees'
+    : MONEY.includes(i) ? aoa.slice(1).reduce((t, r) => t + (Number(r[i]) || 0), 0) : '');
+  aoa.push(foot);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const totalRow = aoa.length - 1;
+  totalCell(ws, totalRow, 0, 2, 'COUNTA', rows.length);
+  MONEY.forEach(i => totalCell(ws, totalRow, i, 2, 'SUM', foot[i]));
+  for (let row = 1; row < totalRow; row++){
+    [0, 2].forEach(c => {
+      const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
+      if (cell){ cell.t = 's'; cell.v = String(cell.v ?? ''); cell.z = '@'; }
+    });
+  }
+  for (let row = 1; row < aoa.length; row++) MONEY.forEach(c => {
+    const cell = ws[XLSX.utils.encode_cell({ r: row, c })];
+    if (cell && cell.t === 'n') cell.z = '#,##0.00';
+  });
+  styleExport(ws, aoa.length, head.length, 1, [0, 2, 4]);
+  ws['!cols'] = [8, 32, 11, 40, 12, 13, 13, 14].map(wch => ({ wch }));
+  fitHeaderRows(ws, aoa, 1);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Social insurance status');
+  const d = new Date(), pad = x => String(x).padStart(2, '0');
+  XLSX.writeFile(wb, `Social Insurance Status - ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
+  flash(`Saved the social insurance status of ${rows.length} active employees.`);
 }
 
 /* ---------- screen ---------- */
@@ -1437,6 +1563,9 @@ async function boot(){
   $('periodSelect').addEventListener('change', loadPortal);
   $('btnReload').addEventListener('click', loadPortal);
   $('btnSiStatus').addEventListener('click', exportSiStatus);
+  // the table loads the first time the section is opened
+  $('siStatusSection').addEventListener('toggle', () => { if ($('siStatusSection').open && !siStatus) loadSiStatus(); });
+  $('btnSiReload').addEventListener('click', loadSiStatus);
   $('btnTemplate').addEventListener('click', exportTemplate);
   $('btnPayroll').addEventListener('click', exportPayroll);
   $('btnTransfer').addEventListener('click', exportTransfer);

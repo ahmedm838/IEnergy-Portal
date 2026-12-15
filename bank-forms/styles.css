@@ -130,6 +130,13 @@ input.bad, textarea.bad, select.bad{border-color:var(--bad); background:var(--ba
 }
 #loading.done{display:none}
 #printFrame{position:fixed; width:0; height:0; border:0; visibility:hidden}
+/* a PDF only prints from a frame with a real size: kept off screen */
+#pdfFrame{position:fixed; left:-10000px; top:0; width:800px; height:600px; border:0}
+details.siStatus{margin-top:0}
+details.siStatus summary{font-size:15px}
+#tblSiStatus td.siForm{white-space:nowrap}
+#tblSiStatus td.siForm .mini{margin:0 4px 0 0}
+#tblSiStatus td .off{opacity:.6}
 
 @media (max-width:980px){
   main{grid-template-columns:1fr; grid-template-rows:auto auto}

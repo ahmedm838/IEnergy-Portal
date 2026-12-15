@@ -11,13 +11,19 @@
  *   GET    ?id=<uuid>&doc=<key>       the PDF itself (inline)
  *   POST   ?id=<uuid>&doc=<key>       upload, or replace (field "file")
  *   DELETE ?id=<uuid>&doc=<key>       remove it
+ *   GET    ?action=si_form_1_list     {"ids":[uuid,...]} employees with an SI Form 1
+ *   GET    ?id=<uuid>&doc=doc_si_form_1&purpose=view|print|download
+ *                                     SI Form 1 for Bank forms (logged)
  *
  * The box is the record of the file: an upload sets the employee's
  * doc_<key> flag to true and a delete sets it to false, here on the
  * server, so the tick and the file cannot drift apart. The page does not
  * let anyone tick or untick by hand.
  *
- * Who may: admins and super admins only. The caller sends their Supabase
+ * Who may: admins and super admins. Accounts allowed the Bank forms page
+ * (finance) may also list and open SI Form 1 -- that one document, read
+ * only -- for Social insurance status on Payroll transfer; each time they
+ * do, the change log records it. The caller sends their Supabase
  * access token (Authorization: Bearer ..., or X-Supabase-Token, because
  * some Apache/PHP setups drop the Authorization header). The token is
  * not trusted as read here: it is handed to Supabase, which checks its
@@ -147,7 +153,39 @@ if ($jwt === '') fail(401, 'Not signed in.');
 [$status, $isAdmin] = supabase('POST', '/rest/v1/rpc/is_admin', $jwt, '{}');
 if ($status === 401) fail(401, 'Your sign-in has expired. Sign in again on iEnergy Home.');
 if ($status !== 200) fail(502, 'Could not check your access with the database.');
-if ($isAdmin !== true) fail(403, 'Only admins can manage employee documents.');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+const SI_FORM_1 = 'doc_si_form_1';
+$siOnly = false;
+if ($isAdmin !== true) {
+    // Bank forms: SI Form 1 only, read only.
+    $readsSiForm1 = $method === 'GET' && (
+        ($_GET['action'] ?? '') === 'si_form_1_list' ||
+        (($_GET['doc'] ?? '') === SI_FORM_1 && ($_GET['action'] ?? '') === ''));
+    if (!$readsSiForm1) fail(403, 'Only admins can manage employee documents.');
+    [$status, $canBank] = supabase('POST', '/rest/v1/rpc/can_open_page', $jwt, json_encode(['p_page' => 'bank-forms']));
+    if ($status !== 200) fail(502, 'Could not check your access with the database.');
+    if ($canBank !== true) fail(403, 'Only admins can manage employee documents.');
+    $siOnly = true;
+}
+
+$root = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
+if ($root === '') fail(500, 'Server misconfigured: no document root.');
+$base = dirname($root) . '/' . FOLDER_NAME;
+
+/* ---- Which employees have an SI Form 1 ----------------------------- */
+
+if ($method === 'GET' && ($_GET['action'] ?? '') === 'si_form_1_list') {
+    $ids = [];
+    foreach ((array)@scandir($base) as $name) {
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$name)
+            && is_file($base . '/' . $name . '/' . SI_FORM_1 . '.pdf')) {
+            $ids[] = $name;
+        }
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ids' => $ids]);
+    exit;
+}
 
 /* ---- Which employee, which document -------------------------------- */
 
@@ -155,8 +193,6 @@ $id = strtolower((string)($_GET['id'] ?? ''));
 if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id)) {
     fail(400, 'Missing or invalid employee id.');
 }
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-
 /* The employee's record is read only when something is written. Viewing
    a file or listing which boxes have one needs nothing from it -- the
    folder is named by the id checked above, and is_admin has already
@@ -170,9 +206,6 @@ if ($method !== 'GET') {
     $female = ($rows[0]['gender'] ?? null) === 'Female';
 }
 
-$root = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
-if ($root === '') fail(500, 'Server misconfigured: no document root.');
-$base = dirname($root) . '/' . FOLDER_NAME;
 $dir = $base . '/' . $id;
 
 /* ---- Status: which boxes have a file ------------------------------- */
@@ -194,6 +227,16 @@ $path = $dir . '/' . $doc . '.pdf';
 
 if ($method === 'GET') {
     if (!is_file($path)) fail(404, 'No file uploaded for this document.');
+    // Bank forms opens it for one of these; each is logged before the file
+    // goes out, and nothing goes out if the log cannot be written.
+    $purpose = (string)($_GET['purpose'] ?? '');
+    if ($siOnly || $purpose !== '') {
+        $actions = ['view' => 'viewed', 'print' => 'printed', 'download' => 'downloaded'];
+        if (!isset($actions[$purpose])) fail(400, 'Say whether the file is to be viewed, printed or downloaded.');
+        [$status] = supabase('POST', '/rest/v1/rpc/log_employee_file', $jwt,
+            json_encode(['p_employee_id' => $id, 'p_doc' => $doc, 'p_action' => $actions[$purpose]]));
+        if ($status < 200 || $status >= 300) fail(502, 'Could not record this in the change log, so the file was not opened.');
+    }
     header('Content-Type: application/pdf');
     header('Content-Length: ' . filesize($path));
     header('Content-Disposition: inline; filename="' . $doc . '.pdf"');

@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="favicon.png?v=105">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1" />
 <meta name="apple-mobile-web-app-title" content="IEnergy" />
-<link rel="stylesheet" href="styles.css?v=105">
+<link rel="stylesheet" href="styles.css?v=106">
 </head>
 <body class="sheetpage payrollpage">
 <header>
@@ -36,11 +36,23 @@
 <main class="sheetMain">
 
   <section class="step-block">
+    <details class="ytd siStatus" id="siStatusSection">
+      <summary>Social insurance status <span class="count" id="siStatusCount"></span></summary>
+      <p class="hint">Every active employee&rsquo;s social insurance details, with their SI Form 1 from the personnel file to view, print or download. Each time an SI Form 1 is opened here it is recorded in the change log.</p>
+      <div class="masterTools">
+        <button id="btnSiStatus" type="button" class="mini" disabled title="Excel list of every active employee's social insurance details">Export to Excel</button>
+        <button id="btnSiReload" type="button" class="mini">Reload</button>
+        <span class="hint" id="siStatusState" role="status"></span>
+      </div>
+      <div class="tablewrap"><table id="tblSiStatus"></table></div>
+    </details>
+  </section>
+
+  <section class="step-block">
     <h2 class="step">1 &middot; Payroll period</h2>
     <div class="periodRow">
       <select id="periodSelect" aria-label="Payroll period"></select>
       <button id="btnReload" type="button" class="mini">Reload from portal</button>
-      <button id="btnSiStatus" type="button" class="mini" title="Excel list of every active employee's social insurance details">Social insurance status</button>
     </div>
     <p class="hint" id="portalState">Loading employees and the period&rsquo;s attendance from the portal&hellip;</p>
   </section>
@@ -134,6 +146,7 @@
 
 <div id="toast"></div>
 <iframe id="printFrame" title="print"></iframe>
+<iframe id="pdfFrame" title="SI Form 1 print"></iframe>
 
 <script src="vendor/xlsx-js-style.min.js"></script>
 <script src="gate.js?v=105"></script>
@@ -146,7 +159,7 @@
 <script src="tax-drafts.js?v=111"></script>
 <script src="table-tools.js?v=105"></script>
 <script src="../payslip-template.js?v=10"></script>
-<script src="payroll-sheet.js?v=116"></script>
+<script src="payroll-sheet.js?v=117"></script>
   <script src="../site-footer.js?v=2" defer></script>
 </body>
 </html>
