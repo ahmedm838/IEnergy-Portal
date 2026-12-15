@@ -1052,7 +1052,7 @@ function renderDrafts(){
       : extra ? 'Yes — with the other monthly draft for this month (adds its income, not days)' : 'Yes'));
     const td = el('td', 'draftBtns'), dl = el('button', 'mini', 'Download');
     dl.type = 'button';
-    if (f.raw){ dl.title = 'Download ' + f.name + ' as ETA sent it (CSV UTF-8)'; dl.addEventListener('click', () => downloadDraft(f)); }
+    if (f.raw){ dl.title = 'Download ' + f.name + ' with ETA\'s Arabic column titles (CSV UTF-8)'; dl.addEventListener('click', () => downloadDraft(f)); }
     else { dl.disabled = true; dl.title = 'Get the drafts from ETA again to download this one'; }
     td.appendChild(dl);
     const rm = el('button', 'rm', '×');
@@ -1065,11 +1065,13 @@ function renderDrafts(){
   renderDraftPeople();
 }
 
-/* One draft from the list as a file: the form's code header row and every
-   employee row exactly as ETA returned them, in the same CSV UTF-8 layout
-   as the exported payroll taxes draft. */
+/* One draft from the list as a file: every employee row exactly as ETA
+   returned it, under the form's own Arabic column titles (as on ETA's
+   form, not the codes), in CSV UTF-8. A column with no known title keeps
+   its code. */
 function downloadDraft(f){
-  const lines = [f.raw.codes.map(csvCell).join(','), ...f.raw.rows.map(r => r.map(csvCell).join(','))];
+  const titles = f.raw.codes.map(c => TD.TITLES[c] || c);
+  const lines = [titles.map(csvCell).join(','), ...f.raw.rows.map(r => r.map(csvCell).join(','))];
   const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

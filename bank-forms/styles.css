@@ -291,6 +291,8 @@ body.sheetpage{display:flex; flex-direction:column}
 .checkline{display:inline-flex; align-items:center; gap:7px; font-size:13px; cursor:pointer}
 .checkline input{width:16px; height:16px; margin:0}
 #draftListWrap{margin-top:10px}
+#tblDrafts{width:100%}
+#tblDrafts td{white-space:normal}
 .tablewrap td.off{color:var(--muted)}
 .tablewrap td .rm{border:0; background:none; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; padding:0 4px}
 .tablewrap td .rm:hover{color:var(--brand)}

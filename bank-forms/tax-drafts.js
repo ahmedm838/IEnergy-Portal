@@ -410,5 +410,5 @@ function monthTax(hist, taxable, month, days, settings){
   };
 }
 
-return { parseName, label, fileOrder, readDraft, usage, buildIndex, find, summary, taxCounted, monthTax };
+return { parseName, label, fileOrder, readDraft, usage, buildIndex, find, summary, taxCounted, monthTax, TITLES };
 })();
