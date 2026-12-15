@@ -473,3 +473,6 @@ body.payrollpage .tablewrap{max-height:none; overflow-x:auto; overflow-y:hidden}
 .tablewrap th.sorted::after{content:' ' attr(data-dir); color:var(--brand); font-size:10px}
 .tablewrap thead tr.filterRow th{top:var(--filter-top, 28px); padding:4px; background:var(--head)}
 .tablewrap thead tr.filterRow input{width:100%; min-width:70px; padding:4px 6px; font-size:11.5px; font-weight:400}
+
+#tblDrafts td.draftBtns{white-space:nowrap}
+#tblDrafts td.draftBtns .mini{margin:0 6px 0 0}

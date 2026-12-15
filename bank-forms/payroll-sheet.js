@@ -1008,7 +1008,7 @@ async function fetchDrafts(){
       else name = `${mm} ETA ${f.formNo}`;
       const sheet = XLSX.utils.aoa_to_sheet([f.codes, ...f.rows]);
       const rows = TD.readDraft({ SheetNames: ['Draft'], Sheets: { Draft: sheet } });
-      files.push(Object.assign({ name, rows, eta: { formNo: f.formNo, received: f.received } }, TD.parseName(name)));
+      files.push(Object.assign({ name, rows, eta: { formNo: f.formNo, received: f.received }, raw: { codes: f.codes, rows: f.rows } }, TD.parseName(name)));
       if (f.expected && rows.length < f.expected) short.push(`${name}: ${rows.length} of ${f.expected} employees`);
     }
     state.drafts.files = files.sort(TD.fileOrder);
@@ -1050,7 +1050,12 @@ function renderDrafts(){
     tr.appendChild(el('td', 'n', String(f.rows.length)));
     tr.appendChild(el('td', u.used ? null : 'off', !u.used ? 'No — ' + u.why.toLowerCase()
       : extra ? 'Yes — with the other monthly draft for this month (adds its income, not days)' : 'Yes'));
-    const td = el('td'), rm = el('button', 'rm', '×');
+    const td = el('td', 'draftBtns'), dl = el('button', 'mini', 'Download');
+    dl.type = 'button';
+    if (f.raw){ dl.title = 'Download ' + f.name + ' as ETA sent it (CSV UTF-8)'; dl.addEventListener('click', () => downloadDraft(f)); }
+    else { dl.disabled = true; dl.title = 'Get the drafts from ETA again to download this one'; }
+    td.appendChild(dl);
+    const rm = el('button', 'rm', '×');
     rm.type = 'button'; rm.title = 'Remove ' + f.name; rm.setAttribute('aria-label', 'Remove ' + f.name);
     rm.addEventListener('click', () => { state.drafts.files = state.drafts.files.filter(x => x !== f); refresh(); });
     td.appendChild(rm); tr.appendChild(td);
@@ -1058,6 +1063,20 @@ function renderDrafts(){
   });
   t.appendChild(tb);
   renderDraftPeople();
+}
+
+/* One draft from the list as a file: the form's code header row and every
+   employee row exactly as ETA returned them, in the same CSV UTF-8 layout
+   as the exported payroll taxes draft. */
+function downloadDraft(f){
+  const lines = [f.raw.codes.map(csvCell).join(','), ...f.raw.rows.map(r => r.map(csvCell).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Payroll Taxes Draft - ${f.name}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  flash(`Saved ${f.name} with ${f.raw.rows.length} employees.`);
 }
 
 /* Everyone in the drafts used, with how many drafts each has, their year's
