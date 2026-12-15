@@ -44,8 +44,20 @@
       -webkit-touch-callout: none;
     }
 
-    .pol-toc { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 28px; margin:10px 0 0; }
+    /* The Contents section is wider than the page column, so the four
+       policy sections sit side by side, one column each. Equal margins
+       on both sides keep it centred in English and Arabic alike. */
+    #tocEn, #tocAr {
+      --toc-w: min(1320px, calc(100vw - 32px));
+      width: var(--toc-w);
+      max-width: none;
+      box-sizing: border-box;
+      margin-left: calc((100% - var(--toc-w)) / 2);
+      margin-right: calc((100% - var(--toc-w)) / 2);
+    }
+    .pol-toc { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0 22px; margin:10px 0 0; }
     .pol-toc-column { list-style:none; margin:0; padding:0; min-width:0; }
+    @media (max-width: 1100px) { .pol-toc { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 28px; } }
     @media (max-width: 760px) { .pol-toc { grid-template-columns:1fr; } }
     .pol-toc li { break-inside:avoid; }
     .pol-toc a {
@@ -211,7 +223,7 @@
           <h2>Contents</h2>
           <p class="section-sub">Jump to any part of the policy.</p>
           <div class="pol-toc">
-          <ol class="pol-toc-column" aria-label="Policy sections 1 and 2">
+          <ol class="pol-toc-column" aria-label="Policy section 1">
           <li class="toc-major"><a href="#s-1"><span class="toc-num">1.</span> ATTENDANCE &amp; WORKING HOURS POLICY</a></li>
           <li class="toc-minor"><a href="#s-1-1"><span class="toc-num">1.1</span> Purpose</a></li>
           <li class="toc-minor"><a href="#s-1-2"><span class="toc-num">1.2</span> Scope</a></li>
@@ -221,6 +233,8 @@
           <li class="toc-minor"><a href="#s-1-6"><span class="toc-num">1.6</span> Overtime and Off-Site Assignments</a></li>
           <li class="toc-minor"><a href="#s-1-7"><span class="toc-num">1.7</span> Absence and No-Show Policy</a></li>
           <li class="toc-minor"><a href="#s-1-8"><span class="toc-num">1.8</span> Attendance Monitoring</a></li>
+          </ol>
+          <ol class="pol-toc-column" aria-label="Policy section 2">
           <li class="toc-major"><a href="#s-2"><span class="toc-num">2.</span> EMPLOYEE LIFE EVENT AWARDS POLICY</a></li>
           <li class="toc-minor"><a href="#s-2-1"><span class="toc-num">2.1</span> Purpose</a></li>
           <li class="toc-minor"><a href="#s-2-2"><span class="toc-num">2.2</span> Award Entitlements</a></li>
@@ -229,7 +243,7 @@
           <li class="toc-minor"><a href="#s-2-5"><span class="toc-num">2.5</span> Bereavement Support Award</a></li>
           <li class="toc-minor"><a href="#s-2-6"><span class="toc-num">2.6</span> General Award Conditions</a></li>
           </ol>
-          <ol class="pol-toc-column" aria-label="Policy sections 3 and 4">
+          <ol class="pol-toc-column" aria-label="Policy section 3">
           <li class="toc-major"><a href="#s-3"><span class="toc-num">3.</span> SPECIAL PAID LEAVE POLICY</a></li>
           <li class="toc-minor"><a href="#s-3-1"><span class="toc-num">3.1</span> Purpose</a></li>
           <li class="toc-minor"><a href="#s-3-2"><span class="toc-num">3.2</span> Special Leave Entitlements</a></li>
@@ -237,6 +251,8 @@
           <li class="toc-minor"><a href="#s-3-4"><span class="toc-num">3.4</span> Childbirth Leave</a></li>
           <li class="toc-minor"><a href="#s-3-5"><span class="toc-num">3.5</span> Bereavement Leave</a></li>
           <li class="toc-minor"><a href="#s-3-6"><span class="toc-num">3.6</span> Special Leave Administration</a></li>
+          </ol>
+          <ol class="pol-toc-column" aria-label="Policy section 4">
           <li class="toc-major"><a href="#s-4"><span class="toc-num">4.</span> EMPLOYEE LOANS POLICY</a></li>
           <li class="toc-minor"><a href="#s-4-1"><span class="toc-num">4.1</span> Purpose</a></li>
           <li class="toc-minor"><a href="#s-4-2"><span class="toc-num">4.2</span> Eligibility</a></li>
@@ -447,7 +463,7 @@
           <h2>المحتويات</h2>
           <p class="section-sub">الانتقال السريع إلى أي قسم من اللائحة.</p>
           <div class="pol-toc">
-          <ol class="pol-toc-column" aria-label="أقسام اللائحة 1 و 2">
+          <ol class="pol-toc-column" aria-label="القسم 1 من اللائحة">
           <li class="toc-major"><a href="#ar-s-1"><span class="toc-num">.1</span> سياسة مواعيد وساعات العمل</a></li>
           <li class="toc-minor"><a href="#ar-s-1-1"><span class="toc-num">1.1</span> الهدف</a></li>
           <li class="toc-minor"><a href="#ar-s-1-2"><span class="toc-num">1.2</span> نطاق التطبيق</a></li>
@@ -457,6 +473,8 @@
           <li class="toc-minor"><a href="#ar-s-1-6"><span class="toc-num">1.6</span> العمل الإضافي والمأموريات الخارجية</a></li>
           <li class="toc-minor"><a href="#ar-s-1-7"><span class="toc-num">1.7</span> سياسة الغياب وعدم الحضور</a></li>
           <li class="toc-minor"><a href="#ar-s-1-8"><span class="toc-num">1.8</span> متابعة الحضور والانصراف</a></li>
+          </ol>
+          <ol class="pol-toc-column" aria-label="القسم 2 من اللائحة">
           <li class="toc-major"><a href="#ar-s-2"><span class="toc-num">.2</span> سياسة منح ومكافآت المناسبات الاجتماعية</a></li>
           <li class="toc-minor"><a href="#ar-s-2-1"><span class="toc-num">2.1</span> الهدف</a></li>
           <li class="toc-minor"><a href="#ar-s-2-2"><span class="toc-num">2.2</span> مستحقات المنح</a></li>
@@ -465,7 +483,7 @@
           <li class="toc-minor"><a href="#ar-s-2-5"><span class="toc-num">2.5</span> منحة دعم الوفاة</a></li>
           <li class="toc-minor"><a href="#ar-s-2-6"><span class="toc-num">2.6</span> الشروط العامة للمنح</a></li>
           </ol>
-          <ol class="pol-toc-column" aria-label="أقسام اللائحة 3 و 4">
+          <ol class="pol-toc-column" aria-label="القسم 3 من اللائحة">
           <li class="toc-major"><a href="#ar-s-3"><span class="toc-num">.3</span> سياسة الإجازات الخاصة مدفوعة الأجر</a></li>
           <li class="toc-minor"><a href="#ar-s-3-1"><span class="toc-num">3.1</span> الهدف</a></li>
           <li class="toc-minor"><a href="#ar-s-3-2"><span class="toc-num">3.2</span> مستحقات الإجازات الخاصة</a></li>
@@ -473,6 +491,8 @@
           <li class="toc-minor"><a href="#ar-s-3-4"><span class="toc-num">3.4</span> إجازة رعاية المولود والوضع</a></li>
           <li class="toc-minor"><a href="#ar-s-3-5"><span class="toc-num">3.5</span> إجازة الوفاة</a></li>
           <li class="toc-minor"><a href="#ar-s-3-6"><span class="toc-num">3.6</span> إدارة الإجازات الخاصة</a></li>
+          </ol>
+          <ol class="pol-toc-column" aria-label="القسم 4 من اللائحة">
           <li class="toc-major"><a href="#ar-s-4"><span class="toc-num">.4</span> سياسة سلف الموظفين</a></li>
           <li class="toc-minor"><a href="#ar-s-4-1"><span class="toc-num">4.1</span> الهدف</a></li>
           <li class="toc-minor"><a href="#ar-s-4-2"><span class="toc-num">4.2</span> شروط الاستحقاق</a></li>
