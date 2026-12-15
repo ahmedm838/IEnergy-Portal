@@ -452,10 +452,23 @@ async function fetchPdf(r) {
   // which mangles a PDF's bytes (viewers then call it password protected).
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Your session has expired. Sign in again.')
-  let res = r.pdf_saved_at
-    ? await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { headers: await authHeaders() }).catch(() => null)
-    : null
-  if (!res || !res.ok) res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
+  // Saved invoices come from the cPanel folder only. ETA is asked only
+  // for an invoice not saved yet, or when the server copy cannot be read
+  // (and then the page says why).
+  if (r.pdf_saved_at) {
+    let why = ''
+    try {
+      const res = await fetch(`${FILE_API}?uuid=${encodeURIComponent(r.uuid)}`, { headers: await authHeaders() })
+      if (res.ok && (res.headers.get('content-type') || '').includes('pdf')) return res.blob()
+      const body = await res.json().catch(() => ({}))
+      why = body.error || `HTTP ${res.status}`
+    } catch (err) {
+      why = err.message || String(err)
+    }
+    console.warn('Saved PDF not read from the server:', r.uuid, why)
+    fetchPdf.serverError = why
+  }
+  const res = await fetch(`${supabase.supabaseUrl}/functions/v1/eta-invoices`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${session.access_token}`,
@@ -602,14 +615,17 @@ async function getPdf(r, how, btn) {
   // popup blocker lets it through; it gets the PDF when it arrives.
   const win = how === 'open' ? window.open('', '_blank') : null
   if (win) {
-    try { win.document.title = 'Loading PDF…'; win.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Getting the PDF from the Tax Authority…</p>' } catch (_) { /* cross-origin */ }
+    const from = r.pdf_saved_at ? 'Opening the saved PDF from the server…' : 'Getting the PDF from the Tax Authority…'
+    try { win.document.title = 'Loading PDF…'; win.document.body.innerHTML = `<p style="font:16px system-ui;padding:24px">${from}</p>` } catch (_) { /* cross-origin */ }
   }
   const label = btn.textContent
   btn.disabled = true
   btn.textContent = '…'
   notice('')
   try {
+    fetchPdf.serverError = ''
     const blob = await fetchPdf(r)
+    if (fetchPdf.serverError) notice(`The saved copy on the server could not be read (${fetchPdf.serverError}), so this one came from the Tax Authority.`, 'error')
     const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
     if (how === 'open') {
       if (win) win.location.href = url
