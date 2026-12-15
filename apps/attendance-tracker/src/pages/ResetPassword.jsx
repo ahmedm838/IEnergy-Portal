@@ -24,8 +24,15 @@ export default function ResetPassword() {
     event.preventDefault()
     setError(null)
 
-    if (password.length < 8) {
-      setError('Use at least 8 characters.')
+    // Same rule as the portal (auth.js passwordProblem): 8+ characters
+    // with a letter, a number and a special character.
+    const missing = []
+    if (password.length < 8) missing.push('at least 8 characters')
+    if (!/\p{L}/u.test(password)) missing.push('a letter')
+    if (!/\p{Nd}/u.test(password)) missing.push('a number')
+    if (!/[^\p{L}\p{Nd}\s]/u.test(password)) missing.push('a special character (e.g. ! @ # $ %)')
+    if (missing.length) {
+      setError(`The password needs ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`)
       return
     }
     if (password !== confirm) {
@@ -90,7 +97,7 @@ export default function ResetPassword() {
           ) : !session ? null : (
             <form onSubmit={handleSubmit} className="mt-4 grid gap-4">
               {error && <Alert tone="error">{error}</Alert>}
-              <Field label="New password" hint="At least 8 characters.">
+              <Field label="New password" hint="At least 8 characters, with a letter, a number and a special character (e.g. ! @ # $ %).">
                 <Input
                   type="password"
                   autoComplete="new-password"

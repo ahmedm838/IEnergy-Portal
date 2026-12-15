@@ -661,7 +661,25 @@
     }
   }
 
+  /* The password rule for every password an employee chooses: at least
+     8 characters, with a letter, a number and a special character
+     (anything that is not a letter, number or space, e.g. ! @ # $ % . -).
+     Checked here, in setPassword itself, so no screen can skip it. */
+  const PASSWORD_RULE = "at least 8 characters, including a letter, a number and a special character (e.g. ! @ # $ %)";
+  function passwordProblem(pw) {
+    const value = String(pw || "");
+    const missing = [];
+    if (value.length < 8) missing.push("at least 8 characters");
+    if (!/\p{L}/u.test(value)) missing.push("a letter");
+    if (!/\p{Nd}/u.test(value)) missing.push("a number");
+    if (!/[^\p{L}\p{Nd}\s]/u.test(value)) missing.push("a special character (e.g. ! @ # $ %)");
+    if (!missing.length) return null;
+    return "The password needs " + missing.join(", ").replace(/, ([^,]*)$/, " and $1") + ".";
+  }
+
   async function setPassword(newPassword) {
+    const problem = passwordProblem(newPassword);
+    if (problem) throw new Error(problem);
     const supabase = await getClient();
     /* Clearing the flag in the same call that sets the password means
        the two cannot disagree: no account is left able to sign in and
@@ -736,8 +754,8 @@
     heading.textContent = "Choose your password";
     const lead = document.createElement("p");
     lead.textContent =
-      "You signed in with a temporary password. Set one of your own to carry on, " +
-      "at least 8 characters.";
+      "You signed in with a temporary password. Set one of your own to carry on: " +
+      PASSWORD_RULE + ".";
 
     const first = passwordField("New password", "pwGateNew");
     const again = passwordField("Repeat password", "pwGateAgain");
@@ -770,7 +788,7 @@
     async function submit() {
       if (busy) return;
       err.hidden = true;
-      if (first.input.value.length < 8) { fail("Use at least 8 characters."); return; }
+      { const problem = passwordProblem(first.input.value); if (problem) { fail(problem); return; } }
       if (first.input.value !== again.input.value) {
         fail("The two passwords do not match.");
         return;
@@ -818,7 +836,7 @@
     heading.id = "pwChangeTitle";
     heading.textContent = "Change Password";
     const lead = document.createElement("p");
-    lead.textContent = "Enter your current password, then the new one, at least 8 characters.";
+    lead.textContent = "Enter your current password, then the new one: " + PASSWORD_RULE + ".";
 
     const current = passwordField("Current password", "pwChangeCurrent");
     current.input.autocomplete = "current-password";
@@ -870,7 +888,7 @@
       if (busy) return;
       err.hidden = true;
       if (!current.input.value) { fail("Enter your current password."); return; }
-      if (first.input.value.length < 8) { fail("Use at least 8 characters for the new password."); return; }
+      { const problem = passwordProblem(first.input.value); if (problem) { fail(problem); return; } }
       if (first.input.value !== again.input.value) { fail("The two new passwords do not match."); return; }
       if (first.input.value === current.input.value) { fail("The new password must be different from the current one."); return; }
       busy = true;
