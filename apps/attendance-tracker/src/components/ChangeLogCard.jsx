@@ -144,7 +144,7 @@ export default function ChangeLogCard() {
     <Card>
       <CardHeader
         title="Change log"
-        subtitle="Who changed what, when, and what it was before. Recorded by the database on every table: attendance, adjustments, employee records, holidays, every Settings list (sites, departments, statuses, roles, page access, payroll and bank forms lists…), plus changes to the database structure, accounts created or deleted, sign-ins, password changes, personnel files replaced and full database backups."
+        subtitle="Who changed what, when, and what it was before. Recorded by the database on every table: attendance, adjustments, employee records, holidays, every Settings list (sites, departments, statuses, roles, page access, payroll and bank forms lists…), plus changes to the database structure, accounts created or deleted, sign-ins, password changes, personnel files replaced, full database backups, and every Print, Save PDF and WhatsApp button pressed (whether the print was then cancelled, or the message sent, the portal cannot see)."
       />
       <div className="grid gap-4 p-5 sm:grid-cols-[repeat(2,minmax(0,160px))_auto] sm:items-end">
         <Field label="From">

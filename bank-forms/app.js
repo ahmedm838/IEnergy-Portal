@@ -889,6 +889,16 @@ function blobUrl(bytes){
   return lastUrl;
 }
 
+/* Every print goes to the change log (../activity-log.js): the form and
+   who it is made out to, no amounts or account numbers. */
+function logPrint(){
+  const nameField = FIELDS.find(f => f.fileLabel);
+  const who = ((nameField && state.values[nameField.id]) || state.values.payTo || '').trim();
+  if(window.IEnergyActivity) window.IEnergyActivity.log({
+    page: 'Bank forms', action: 'print', item: CURRENT_FORM.title + (who ? ' - ' + who : ''),
+  });
+}
+
 async function doPrint(){
   if(!checkRequired()) return;
   if(CURRENT_FORM.flowingLetter){
@@ -899,6 +909,7 @@ async function doPrint(){
     };
     frame.removeAttribute('src');
     frame.srcdoc = letterHtml();
+    logPrint();
     return;
   }
   busy(true);
@@ -906,6 +917,7 @@ async function doPrint(){
     const bytes = await buildFilledPdf();
     if(await recordTransaction(fileName()) === false) return;
     const url = blobUrl(bytes);
+    logPrint();
     const frame = document.getElementById('printFrame');
     let fired = false;
     frame.onload = () => {

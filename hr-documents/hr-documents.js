@@ -3291,6 +3291,16 @@ export function fillWordXml(xml, values) {
   return new XMLSerializer().serializeToString(doc)
 }
 
+/* Every save and print goes to the change log (activity-log.js). */
+function logDocument(action) {
+  window.IEnergyActivity?.log({
+    page: location.pathname.includes('/employee-documents') ? 'Employee Documents' : 'HR Documents',
+    action,
+    item: state.def?.title,
+    codes: [state.employee?.code],
+  })
+}
+
 async function saveWord() {
   const def = state.def
   const res = await fetch(await templateUrl(def.template), { cache: 'no-cache' })
@@ -3312,6 +3322,7 @@ async function saveWord() {
   a.download = pdfName(def, state.employee).replace(/\.pdf$/, '.docx')
   document.body.appendChild(a)
   a.click()
+  logDocument('save_word')
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
@@ -3324,6 +3335,7 @@ async function savePdf() {
   a.download = pdfName(state.def, state.employee)
   document.body.appendChild(a)
   a.click()
+  logDocument('save_pdf')
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
@@ -3343,6 +3355,7 @@ async function printPdf() {
   const url = URL.createObjectURL(blob)
   const frame = $('printFrame')
   const done = () => setTimeout(() => URL.revokeObjectURL(url), 120000)
+  logDocument('print')
   frame.onload = () => {
     try {
       frame.contentWindow.focus()

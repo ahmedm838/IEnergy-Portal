@@ -2598,6 +2598,15 @@ function printingRecord() {
   return !$('editor').hidden && !document.body.classList.contains('printing-list')
 }
 
+/* What the paper holds, for the change log (activity-log.js): a list,
+   the open record, or the page as it stands. */
+if (window.IEnergyActivity) window.IEnergyActivity.describePrint = () => {
+  const page = 'Employee Database'
+  if (document.body.classList.contains('printing-list')) return { page, item: $('totalDialogTitle').textContent }
+  if (!$('editor').hidden) return { page, item: 'Employee record', codes: [current?.code] }
+  return { page }
+}
+
 $('employeePrintBtn').addEventListener('click', () => {
   buildEmployeePrint()
   document.body.classList.add('printing-record')
@@ -2668,6 +2677,9 @@ $('employeeWhatsAppBtn').addEventListener('click', () => {
   const phone = employeeWhatsAppNumber()
   if (!phone) return
   const url = `https://wa.me/${phone}?text=${encodeURIComponent(updateDocumentsMessage())}`
+  window.IEnergyActivity?.log({
+    page: 'Employee Database', action: 'whatsapp', item: 'Reminder to update documents', codes: [current?.code],
+  })
   // Phone: the same tab hands straight over to the WhatsApp app.
   // Computer: a new tab, where WhatsApp offers its app or WhatsApp Web.
   if (isMobileDevice()) window.location.href = url

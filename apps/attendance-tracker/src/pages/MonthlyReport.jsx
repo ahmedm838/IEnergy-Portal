@@ -1,3 +1,4 @@
+import { usePrintLog } from '../lib/activity'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import PeriodLabel from '../components/PeriodLabel'
 import MultiSelectFilter from '../components/MultiSelectFilter'
@@ -48,6 +49,7 @@ export default function MonthlyReport() {
   const lookups = useLookups()
 
   const [range, setRange] = useState(() => payrollPeriod())
+  usePrintLog('Attendance Tracker > Period report', `Period report, ${range.from} to ${range.to}`)
   const mealRate = Number(lookups.mealRate ?? 0)
   const [siteId, setSiteId] = useState('')
   const [rows, setRows] = useState([])

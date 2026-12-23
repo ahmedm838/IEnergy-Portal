@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import EmployeeSearch from '../components/EmployeeSearch'
 import PeriodLabel from '../components/PeriodLabel'
 import ColumnFilterTh from '../components/ColumnFilterTh'
+import { usePrintLog } from '../lib/activity'
 import WhatsAppButton, { whatsAppNumber, leaveBalanceMessage } from '../components/WhatsAppButton'
 import { supabase, run } from '../lib/supabase'
 import { useLookups, useEmployees } from '../lib/useLookups'
@@ -354,6 +355,7 @@ export default function EmployeeReport() {
     : null
 
   const employee = employees.find((e) => e.id === employeeId) || null
+  usePrintLog('Employee report', `Employee report, ${range.from} to ${range.to}`, employee?.code)
 
   /* The same leave balance message the Employees page sends, from this
      report's figures: the three balances, then the other leaves taken,
@@ -696,7 +698,7 @@ export default function EmployeeReport() {
                 subtitle={`Calendar year ${dateLabel(summary.leave_year.from)} to ${dateLabel(summary.leave_year.to)}`}
                 actions={
                   <span className="no-print">
-                    <WhatsAppButton phone={whatsAppNumber(employee)} message={whatsAppMessage} />
+                    <WhatsAppButton phone={whatsAppNumber(employee)} message={whatsAppMessage} page="Employee report" code={employee?.code} />
                   </span>
                 }
               />

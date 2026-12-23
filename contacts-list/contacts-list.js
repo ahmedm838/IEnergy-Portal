@@ -265,6 +265,12 @@
       // Phone: the same tab hands straight over to the WhatsApp app.
       // Computer: a new tab, where WhatsApp offers its app or WhatsApp Web.
       if (isMobileDevice()) wa.removeAttribute('target'); else wa.target = '_blank';
+      // Opening it goes to the change log (activity-log.js).
+      wa.onclick = () => {
+        if (window.IEnergyActivity) window.IEnergyActivity.log({
+          page: 'Contacts List', action: 'whatsapp', item: 'Empty message', codes: [code],
+        });
+      };
     }
     const mail = document.getElementById('rEmailLink');
     if (mail) {

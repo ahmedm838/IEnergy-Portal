@@ -1,4 +1,5 @@
 import { Button } from './ui'
+import { logActivity } from '../lib/activity'
 
 /*
  * WhatsApp click-to-chat, shared by the Employees page and the employee
@@ -42,12 +43,15 @@ const isMobileDevice = () =>
 export default function WhatsAppButton({
   phone,
   message,
+  page = 'Attendance Tracker',
+  code,
   label = 'Send',
   title = 'Open WhatsApp with the leave balance ready to send',
 }) {
   if (!phone) return <span className="text-xs text-ink-4" title="No valid mobile number on record">No number</span>
   function open() {
     const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+    logActivity({ page, action: 'whatsapp', item: 'Leave balance message', code })
     // Phone: the same tab, which hands straight over to the WhatsApp app.
     // Computer: a new tab, where WhatsApp offers its desktop app or
     // WhatsApp Web, and the portal stays open behind it.

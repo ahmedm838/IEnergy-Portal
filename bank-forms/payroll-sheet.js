@@ -962,6 +962,11 @@ function renderDebit(){
   if (frame.srcdoc !== html) frame.srcdoc = html;
 }
 
+/* Prints go to the change log (../activity-log.js). */
+function logPrint(item, codes){
+  if (window.IEnergyActivity) window.IEnergyActivity.log({ page: 'Bank forms > Payroll transfer', action: 'print', item, codes });
+}
+
 function printDebit(){
   const frame = $('printFrame');
   frame.onload = async () => {
@@ -970,6 +975,7 @@ function printDebit(){
   };
   frame.removeAttribute('src');
   frame.srcdoc = payrollLetterHtml(debitValues(), DEBIT.fontSize || 16);
+  logPrint(`Debit order - ${debitValues().month || monthLabel()}`);
 }
 
 /* ---------- payroll taxes drafts ---------- */
@@ -1528,6 +1534,7 @@ function printPayslips(){
   };
   frame.removeAttribute('src');
   frame.srcdoc = html;
+  logPrint(`Payslip - ${period.label}`, rows.map(x => x.emp.code));
   flash(`Printing ${rows.length} payslip${rows.length === 1 ? '' : 's'}.`);
 }
 

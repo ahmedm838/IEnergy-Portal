@@ -5,6 +5,7 @@ import { exportSheet, prefetchExcel } from '../lib/exportXlsx'
 import { num } from '../lib/format'
 import { useLookups, useEmployees } from '../lib/useLookups'
 import { useAuth } from '../lib/auth'
+import { usePrintLog } from '../lib/activity'
 import WhatsAppButton, { whatsAppNumber, leaveBalanceMessage } from '../components/WhatsAppButton'
 import {
   Alert,
@@ -202,6 +203,7 @@ async function countLeaveUsageInBrowser(year, isCancelled) {
 }
 
 export default function Employees() {
+  usePrintLog('Attendance Tracker > Employees', 'Employees list')
   const lookups = useLookups()
   const { isSuperAdmin } = useAuth()
   const { employees, loading, error } = useEmployees({ activeOnly: false })
@@ -473,6 +475,8 @@ export default function Employees() {
                     <Td className="no-print">
                       <WhatsAppButton
                         phone={whatsAppNumber(e)}
+                        page="Attendance Tracker > Employees"
+                        code={e.code}
                         message={leavesLoading || leavesError || !otherLeaves ? null : balanceMessage(e, leaves(e), otherLeaves.get(e.id), year)}
                       />
                     </Td>

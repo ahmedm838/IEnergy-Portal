@@ -1,3 +1,4 @@
+import { usePrintLog } from '../lib/activity'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import PeriodLabel from '../components/PeriodLabel'
 import { supabase, run } from '../lib/supabase'
@@ -32,6 +33,7 @@ export default function HoursReport() {
   const lookups = useLookups()
 
   const [range, setRange] = useState(() => payrollPeriod())
+  usePrintLog('Attendance Tracker > Hours report', `Hours report, ${range.from} to ${range.to}`)
   const [siteId, setSiteId] = useState('')
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)

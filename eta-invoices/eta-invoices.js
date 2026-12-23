@@ -587,6 +587,11 @@ async function printInvoices() {
     // "Save as PDF" in the print dialog names the file after the page title.
     document.title = `ETA Invoices ${today} (${list.length - failed.length})`
     const url = URL.createObjectURL(blob)
+    const ready = list.filter((r) => !failed.some((f) => f.startsWith(`${r.internal_id || r.uuid} (`)))
+    window.IEnergyActivity?.log({
+      page: 'ETA Invoices', action: 'print',
+      item: `${ready.length} invoice${ready.length === 1 ? '' : 's'}: ${ready.map((r) => r.internal_id || r.uuid).join(', ')}`,
+    })
     const frame = $('printFrame')
     frame.onload = () => {
       try {
@@ -636,6 +641,7 @@ async function getPdf(r, how, btn) {
       a.download = pdfName(r)
       document.body.append(a)
       a.click()
+      window.IEnergyActivity?.log({ page: 'ETA Invoices', action: 'save_pdf', item: `Invoice ${r.internal_id || r.uuid}` })
       a.remove()
     }
     setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000)
