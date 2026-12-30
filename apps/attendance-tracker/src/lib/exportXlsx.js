@@ -10,6 +10,7 @@
  */
 
 import { looksLikeStaleBuild, markUpdateAvailable } from './appUpdate'
+import { splitLongCells } from './splitLongCells'
 
 let excelPromise = null
 
@@ -141,7 +142,8 @@ function tableName(sheetName, index) {
   return `tbl${base}${index}`
 }
 
-function writeTable(sheet, { startRow, columns, rows, name }) {
+function writeTable(sheet, { startRow, columns, rows: records, name }) {
+  const rows = splitLongCells(records, columns)
   const values = rows.map((data) => columns.map((c) => data[c.key] ?? ""))
 
   if (!tableIsSafe(columns, rows)) {
